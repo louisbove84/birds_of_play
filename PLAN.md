@@ -313,3 +313,9 @@ These are the points this plan still needs a discussion to settle:
 3. Which pieces of the current repository are retained, and which stay frozen until a later phase.
 4. What the first five-hour milestone includes, and what it deliberately leaves out.
 5. Whether the documentation set above is created now, or after those decisions are locked.
+
+Decided:
+
+The indoor prototype will use duty-cycled camera frame differencing as the initial activity trigger, because a PIR sensor cannot see through glass. The outdoor solar build will use a low-power PIR sensor, such as the AM312, as the preferred always-on wake trigger, with camera frame differencing as the fallback. PIR standby is roughly 21 to 52 times lower power than the camera-based methods.
+
+On the XIAO ESP32-S3 Sense, the PIR approach averages near 3 milliamps and gives weeks of runtime on a 2000 mAh LiPo. Duty-cycled frame differencing at 5-second intervals averages about 64 milliamps, about 1 day on that pack. Continuous camera use averages about 155 milliamps, about 10 hours. A 5–6 W solar panel sustains the PIR setup easily, and the duty-cycled approach on sunny days. It does not sustain the camera-floor approach in shade or winter.
