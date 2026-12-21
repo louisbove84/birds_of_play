@@ -8,24 +8,24 @@ assignees: []
 
 ## Goal
 
-<!-- One sentence. What should be true after this issue is done? -->
+<!-- Name the phase in PLAN.md and the user-visible outcome. -->
 
 ## Done when
 
-<!-- Observable result. Example: recorded video writes events/<id>/event.json -->
+<!-- Give a checkable result, such as two events at the expected times for a known recording. -->
 
 ## Allowed paths
 
-<!-- Example: AGENTS.md, docs/context/, .cursor/ -->
+<!-- Name the files or directories this task needs. -->
 
 ## Out of scope
 
-<!-- Example: do not move or rewrite the current desktop demo -->
+<!-- State exclusions, especially archive/, deployment, hardware and training. -->
 
 ## Verify
 
-<!-- Command or check that proves the done condition -->
+<!-- Supply a command and expected output, or a physical procedure with the observations to record. Identify hardware-only checks. -->
 
 ## Notes
 
-<!-- Links, constraints, or decisions the agent must follow -->
+<!-- Link decisions, dataset or fixture identifiers and baseline measurements. Keep private recordings and credentials out of the issue. -->
