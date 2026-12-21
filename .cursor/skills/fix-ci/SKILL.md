@@ -9,7 +9,7 @@ Repair the current pull request branch. Do not open a second pull request for th
 
 ## Steps
 
-1. Read `AGENTS.md`, `PLAN.md`, and the pull request.
+1. Read `AGENTS.md`, `PLAN.md`, `ARCHITECTURE.md`, and the pull request.
 2. Identify the failing check and read its log. Do not guess from the check name alone.
 3. Reproduce the failure locally with the same command when the environment allows it.
 4. Fix the cause on the existing branch.

@@ -9,7 +9,7 @@ Stay on the existing pull request and resolve feedback that is in scope.
 
 ## Steps
 
-1. Read `AGENTS.md`, `PLAN.md`, the pull request, and every unresolved review comment.
+1. Read `AGENTS.md`, `PLAN.md`, `ARCHITECTURE.md`, the pull request, and every unresolved review comment.
 2. Separate comments into: must fix, question, and out of scope.
 3. Fix must-fix comments on the same branch.
 4. Answer questions in the review thread with the relevant file or result.
