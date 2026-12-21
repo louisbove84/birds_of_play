@@ -8,7 +8,7 @@ Start from the plan. Do not carry the archived codebase forward unless an issue 
 
 The long-term product is a local-first wildlife camera. Until a later issue says otherwise:
 
-- Treat `archive/` as preserved history, not as the active product.
+- Leave `archive/` untouched during MVP development. Its removal is a separate task after the MVP works.
 - Leave the Vercel deployment files at the repository root unless the issue explicitly allows a change there.
 - Prefer small pull requests that change one thing and name a verification command.
 
@@ -42,7 +42,9 @@ Do not merge. Do not push to `main`. Do not start work from an unlabeled issue u
 
 Every pull request must say how it was checked.
 
-For timing changes, run `python3 -m unittest discover -s tests -v` and `python3 tools/replay.py tests/fixtures/activity.json`. Use the `benchmark-evaluate` skill and `EVALUATION.md` for baseline comparisons. Separate synthetic results from camera observations and flag any checks that still require hardware.
+- For timing changes, run `python3 -m unittest discover -s tests -v` and `python3 tools/replay.py tests/fixtures/activity.json`.
+- For baseline comparisons, use the `benchmark-evaluate` skill and the issue's verification steps.
+- Separate synthetic results from camera observations. Flag any checks that still require hardware.
 
 Report the commands you ran and whether they actually passed. A green workflow result is not proof if the underlying command failed.
 
@@ -51,7 +53,8 @@ When a check fails, read the log, fix the cause, push, and re-run the same check
 ## Code and docs
 
 - Keep agent-facing instructions in `AGENTS.md` and `.cursor/skills/`.
-- Keep decisions in `PLAN.md` and system design in `ARCHITECTURE.md`.
+- Keep confirmed decisions and sequencing in `PLAN.md` and system design in `ARCHITECTURE.md`.
+- Keep task checklists, experiments, estimates and unresolved choices in GitHub Issues. Do not promote suggestions, cost estimates or replay values to requirements without owner approval.
 - Update those files when the workflow or a recorded decision changes, and only push plan edits when a human asks.
 - Do not add extra planning documents for ordinary feature work.
 

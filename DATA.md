@@ -62,13 +62,15 @@ The [grouping rules](ARCHITECTURE.md#event-management) yield **1,000–3,200 ms*
 - **Configuration.** Keep a copy of the settings for each recorded version.
 - **Schema.** Keep version 1 readable as fields evolve. Flag unsupported major versions and leave their files intact.
 
-### Record a review
+### Later review and identification
 
 - Preserve the original model version, prediction and score.
 - Save owner edits as revisions keyed by device and event.
 - Distinguish unreviewed, bird present, non-bird and uncertain. A species label is optional.
 
 ## Optional training export
+
+This section applies when species identification is introduced.
 
 ### What to copy
 

@@ -1,32 +1,27 @@
 # Birds of Play
 
-A local-first wildlife camera for watching a backyard feeder through a window.
-
-**Can a small USB-powered camera consistently capture a useful photo through the glass?**
-
-- **In this repo** — the camera design, a desktop activity replay and an earlier web demo.
-- **Next** — test the camera and lens at the actual feeder distance.
-- **Pending** — camera firmware, a species model and field results.
+A local-first camera for watching birds at a backyard feeder through a window.
 
 ## Start here
 
-1. Read the [roadmap](PLAN.md) and [camera design](ARCHITECTURE.md).
-2. Run the [window test](EVALUATION.md#first-five-hours) before choosing a board or printing a case.
-3. Follow the [worked example](DATA.md#worked-example) to see how motion becomes an event.
+- **Project scope** — [Indoor MVP and later work](PLAN.md).
+- **Hardware** — [Window trial and results](https://github.com/louisbove84/birds_of_play/issues/7) for when the camera is available.
+- **Camera design** — [Wake, capture and detection](ARCHITECTURE.md#wake-capture-and-detection).
+- **Activity grouping** — [Follow a recording hit by hit](DATA.md#worked-example).
 
 ## Try the activity example
 
-Run both commands from the repository root with Python 3.10 or later. No extra packages are needed.
+The replay works without a camera. Run these commands from the repository root with Python 3.10 or later. No extra packages are needed.
 
 ```sh
 python3 tools/replay.py tests/fixtures/activity.json
 python3 -m unittest discover -s tests -v
 ```
 
-Expect **two activity events**. This synthetic example checks timing and grouping. It cannot tell you how many birds visited or how well the camera sees through glass.
+Expect two events, **1,000–3,200 ms** and **6,200–6,500 ms**. This synthetic recording checks event timing only. Camera performance is untested.
 
-## Project boundaries
+## Contributing
 
-- **Camera** — capture and store photos locally without a subscription, internet access or a second computer. The camera will serve its own local interface.
-- **[Legacy web demo](https://birds-of-play.vercel.app/)** — the sample figures come from an earlier desktop experiment. The `archive/` tree preserves that work.
-- **Contributing** — read the [project instructions](AGENTS.md) and use GitHub Issues for the backlog.
+Read the [project instructions](AGENTS.md). The [indoor MVP tracker](https://github.com/louisbove84/birds_of_play/issues/6) links the work and test results.
+
+The [legacy web demo](https://birds-of-play.vercel.app/) shows results from an earlier desktop experiment.

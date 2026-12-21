@@ -1,6 +1,6 @@
 # Birds of Play architecture
 
-This is the target design for the [roadmap](PLAN.md). Only the desktop replay runs today. Keep the stages modular without creating a service per stage.
+The [indoor MVP](PLAN.md#indoor-mvp) ends at local storage. The desktop replay implements event grouping. Camera behavior is still untested.
 
 ```mermaid
 flowchart TD
@@ -9,7 +9,7 @@ flowchart TD
     D --> G["Group activity"]
     G --> B["Save burst and choose photo"]
     B --> S["Local event store"]
-    S --> U["Local review"]
+    S -.-> U["Later local review"]
     B -.-> M["Later species model"]
     M -.-> S
     U -.-> L["Owner corrections"]
@@ -23,9 +23,8 @@ A **wake** schedules one frame. On its own, it counts as **zero events**.
 
 ### When to capture a frame
 
-- **Indoors**, sample on a timer. Compare frames inside a configurable region around the feeder.
-- **Outdoors**, compare periodic camera checks with a low-power trigger such as a passive infrared (PIR) sensor.
-- **Before choosing**, count missed short visits and false wakes for each outdoor option.
+- **Indoor MVP** — sample on a timer. Compare consecutive frames in the configured feeder region to detect motion through the window.
+- **Later outdoor solar unit** — prefer a passive infrared (PIR) motion sensor for wake. Use camera frame differencing as the fallback.
 
 ### How to capture the arrival
 
@@ -38,7 +37,7 @@ Size the image buffer using measured free memory. Log image failures separately.
 
 ## Event management
 
-Group hits from **one device and one boot** using a monotonic clock. Use the [example timings](DATA.md#worked-example) for replay only.
+Group hits from **one device and one boot** using a monotonic clock. The [example timings](DATA.md#worked-example) apply only to the synthetic recording. Calibrate motion sensitivity, confirmation and quiet times against observations at the window.
 
 | State | Input | Action |
 | --- | --- | --- |
@@ -66,9 +65,8 @@ Group hits independently of species predictions and human review.
 
 ## Storage and recovery
 
-- Store photos and one JSON manifest per event on microSD.
+- Store each event’s JPEGs and one `event.json` manifest together on microSD.
 - Show only [successfully stored events](DATA.md#proposed-on-device-record) in the gallery.
-- Consider a rebuildable SQLite index only if measured gallery latency warrants it.
 
 ### Save and recover an event
 
@@ -98,9 +96,11 @@ Group hits independently of species predictions and human review.
 
 ## Serve and power
 
+Local viewing and outdoor power management follow the capture MVP. The modes below describe the proposed viewing behavior.
+
 - Show today's events, the last observation and photo details in the local interface.
 - Give events with unsynchronized timestamps a separate view.
-- Prioritize capture over live view. Store only photographs in the first release.
+- Prioritize capture over live view.
 
 | Mode | Viewing and sync | Capture |
 | --- | --- | --- |
@@ -116,6 +116,8 @@ A sleeping camera cannot answer web requests.
 
 ## Access and feedback
 
+These controls apply to later local review and training features.
+
 ### Who can do what
 
 - **Owner only** — approve local pairing, correct labels, change settings and authorize exports.
@@ -125,12 +127,11 @@ A sleeping camera cannot answer web requests.
 ### Privacy and permissions
 
 - Store owner corrections separately from predictions.
-- Keep recordings off the legacy demo.
 - Avoid public routes, shared default credentials and automatic uploads.
 
 ### Optional training export
 
-The owner can enable a daily **read-only pull** from a development computer. Capture and review work without it.
+The owner can enable a daily **read-only pull** for training. The camera accepts no inbound pushes from the development computer. Capture and review work without it.
 
 1. While the camera is awake, copy the [selected data](DATA.md#optional-training-export), including new events and later label edits.
 2. Verify the photos and save the copy to persistent storage.
