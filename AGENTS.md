@@ -59,4 +59,4 @@ When a check fails, read the log, fix the cause, push, and re-run the same check
 - Species-model training
 - Enclosure CAD
 - Cloud services, subscriptions, or a required home server
-- Reviving the archived desktop demo, MongoDB, or the old multi-server UI
+- Reviving archived project code or the old multi-server UI
