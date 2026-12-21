@@ -2,6 +2,10 @@
 
 A real-time motion detection and object recognition system built with C++ and OpenCV, featuring web-based visualization and YOLO11 integration.
 
+## Agents
+
+Read [AGENTS.md](AGENTS.md) before changing this repository. Standing context is in [docs/context](docs/context/README.md). The pull-request loop is described in [docs/context/WORKFLOW.md](docs/context/WORKFLOW.md).
+
 ## 🎯 Features
 
 - **Real-time motion detection** using frame differencing and background subtraction
