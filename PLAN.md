@@ -24,7 +24,7 @@ This target is open. It describes what an end user would want, and it will be re
 
 An end user would want live video of the feeder now. A today view would list who has visited. Species names can come later. The visit list and clip drill-down ship without them. From a visit, the user can choose to watch the clip, or see the visit history and the last-visit time. The experience should be tested and evolved with real users, including the owner's kids.
 
-Phase 2, visit capture, is the first slice of this target. It stores short video segments alongside stills and metadata, not stills alone, so the serve layer can play clips back.
+Phase 2 is the first slice of this target. Phase 2 is visit capture only, with no species identification. A motion or blob trigger in a configurable region of interest fires a short photo burst plus a short video segment. Photos, video segments, and metadata are stored locally, and a visit is recorded once without recounting.
 
 ## Design principles
 
@@ -209,7 +209,7 @@ The pasted brief listed earlier work that still needs verification: C++ and Open
 - Select high-quality photographs.
 - Establish a repeatable data-collection pipeline.
 
-Phase 2 is the first slice of the living product target. Visit capture stores short video segments alongside stills and metadata, so clips can be played back later.
+Phase 2 is visit capture only, with no species identification. A motion or blob trigger in a configurable region of interest fires a short photo burst plus a short video segment. Photos, video segments, and metadata are stored locally, and a visit is recorded once without recounting.
 
 ### Phase 3 — Embedded hardware feasibility
 
@@ -325,7 +325,7 @@ These are the points this plan still needs a discussion to settle:
 
 Decided:
 
-Phase 2 is visit capture only. A motion or blob trigger in a configurable region of interest fires a short photo burst. Photos and metadata are stored locally, and a visit is recorded once without recounting. Phase 2 does not include species identification.
+Phase 2 is visit capture only, with no species identification. A motion or blob trigger in a configurable region of interest fires a short photo burst plus a short video segment. Photos, video segments, and metadata are stored locally, and a visit is recorded once without recounting.
 
 The indoor prototype will use duty-cycled camera frame differencing as the initial activity trigger, because a PIR sensor cannot see through glass. The outdoor solar build will use a low-power PIR sensor, such as the AM312, as the preferred always-on wake trigger, with camera frame differencing as the fallback. PIR standby is roughly 21 to 52 times lower power than the camera-based methods.
 
