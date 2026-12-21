@@ -1,0 +1,14 @@
+---
+description: Standing rules for Birds of Play agent work, pull requests, and frozen demo code
+alwaysApply: true
+---
+
+# Agent operating loop
+
+- Read `AGENTS.md` and `docs/context/WORKFLOW.md` before changing the repository.
+- Work from one GitHub issue to one pull request.
+- Do not merge, and do not push to `main`.
+- Leave the current desktop demo frozen unless the issue explicitly allows changes there.
+- Stay inside the issue's allowed paths and done condition.
+- Report the verification command and the real result. Do not treat the current GitHub Actions workflow as proof of success.
+- If the task needs a product decision, comment, mark `needs-human`, and stop.
