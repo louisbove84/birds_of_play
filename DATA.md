@@ -2,13 +2,36 @@
 
 ## Timing input
 
-The desktop reference consumes a JSON object for one recording, one device and one boot. Supply strictly increasing, nonnegative integer `hits_ms` for positive detections, plus positive integer `confirm_ms` and `quiet_ms`. Use elapsed milliseconds, never frame numbers or wall time. Keep recordings separate across resets.
+- Supply one JSON object per recording, covering **one device and one boot**.
+- Start a new recording after each reset.
+- Use **elapsed milliseconds** throughout. Never use frame numbers or wall time.
 
-[The fixture](tests/fixtures/activity.json) uses a 500 ms confirmation window and a 3,000 ms quiet interval. The output is a list of inclusive first and last hit times. These intervals exercise the [grouping rules](ARCHITECTURE.md#event-management). They contain no photographs or species labels.
+| Field | Meaning | Required value |
+| --- | --- | --- |
+| `hits_ms` | Times when frames passed the motion threshold | List of strictly increasing, nonnegative integers |
+| `confirm_ms` | Maximum gap between the first two hits | Positive integer |
+| `quiet_ms` | Time without another hit before an event closes | Positive integer |
+
+### Worked example
+
+The [synthetic recording](tests/fixtures/activity.json) uses a **500 ms** confirmation window and a **3,000 ms** quiet interval.
+
+- **0 ms** — the first hit expires before another arrives.
+- **1,000 and 1,300 ms** — two hits 300 ms apart confirm the first event.
+- **3,200 ms** — another hit extends the same event.
+- **6,200 ms** — the full quiet interval has elapsed. The first event ends at 3,200 ms. This hit starts a new candidate.
+- **6,500 ms** — the second event is confirmed.
+- **11,000 ms** — replay discards this isolated hit.
+
+The [grouping rules](ARCHITECTURE.md#event-management) yield **1,000–3,200 ms** and **6,200–6,500 ms**, including both endpoints. Replay returns only times, with no photos or species labels.
 
 ## Proposed on-device record
 
-Write `events/<device_id>/<event_id>/event.json` alongside the JPEGs. Generate unique event IDs across boots even when the clock is unset. Use relative filenames within the same event directory. This is a synthetic example of a completed record.
+- Write `events/<device_id>/<event_id>/event.json` alongside the JPEGs.
+- Keep event IDs unique across boots, even when the clock is unset.
+- Use relative filenames within the event directory.
+
+### Synthetic example of a completed event
 
 ```json
 {
@@ -32,13 +55,30 @@ Write `events/<device_id>/<event_id>/event.json` alongside the JPEGs. Generate u
 }
 ```
 
-- Use UTC with a `Z` suffix when synchronized. Otherwise leave UTC null. Derive elapsed time from monotonic hits even if the clock changes.
-- Require one or more valid images. The best photo must be listed. Derive image count from the list. Keep a copy of the configuration for each recorded version.
-- Preserve the original model version, prediction and score. Store later owner edits as revisions keyed by device and event. Distinguish unreviewed, bird present, non-bird and uncertain. Species is optional.
-- Keep version 1 readable as fields evolve. Flag unsupported major versions and leave their files intact.
+### Validate the record
+
+- **Time.** Use UTC with a `Z` suffix when synchronized. Otherwise leave `start_utc` null. Derive elapsed time from monotonic hits even if the clock changes.
+- **Photos.** Require at least one valid image. Check that `best_photo` appears in `photos`. Derive the image count from that list.
+- **Configuration.** Keep a copy of the settings for each recorded version.
+- **Schema.** Keep version 1 readable as fields evolve. Flag unsupported major versions and leave their files intact.
+
+### Record a review
+
+- Preserve the original model version, prediction and score.
+- Save owner edits as revisions keyed by device and event.
+- Distinguish unreviewed, bird present, non-bird and uncertain. A species label is optional.
 
 ## Optional training export
 
-Pull metadata and label changes daily when enabled. Copy images promptly for corrected, uncertain, novel and false-trigger examples, plus a random sample of ordinary events. Record the sampling rule and which images were retrieved. Mark a missing image explicitly and exclude it from training.
+### What to copy
 
-Keep images from the same event and adjacent bursts together in one split. Hold out whole days and, once available, other sites. Store raw household images, pairing information and device logs outside Git. Use synthetic fixtures for review.
+- When export is enabled, pull metadata and label changes daily.
+- Promptly copy photos from corrected, uncertain, novel and false-trigger events. Include a random sample of ordinary events.
+- Record the sampling rule and which images were retrieved.
+- Mark each missing image explicitly and exclude it from training.
+
+### How to split and protect the data
+
+- Keep all images from the same event and adjacent bursts in one split.
+- Hold out whole days and, when available, other sites.
+- Keep raw household images, pairing information and device logs outside Git. Use synthetic fixtures for review.

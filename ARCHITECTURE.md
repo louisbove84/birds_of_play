@@ -1,6 +1,6 @@
 # Birds of Play architecture
 
-This is the target design for the [roadmap](PLAN.md). Only the desktop timing reference currently runs. Keep these responsibilities separable without introducing a service per stage.
+This is the target design for the [roadmap](PLAN.md). Only the desktop replay runs today. Keep the stages modular without creating a service per stage.
 
 ```mermaid
 flowchart TD
@@ -19,13 +19,26 @@ flowchart TD
 
 ## Wake, capture and detection
 
-Wake schedules a frame. Indoors, sample on a timer and compare frames inside a configurable feeder region. Outdoors, evaluate a low-power trigger such as PIR against periodic camera checks. Measure missed short appearances and false wakes before choosing. A wake by itself counts as zero events.
+A **wake** schedules one frame. On its own, it counts as **zero events**.
 
-An activity hit means a frame passed the configured motion threshold. Keep the first candidate photo while waiting for confirmation so the burst can include the arrival. Bound the image buffer according to measured memory. When confirmed, collect a short burst and select a sharp, well-exposed crop of the feeder region. Log image failures separately.
+### When to capture a frame
+
+- **Indoors**, sample on a timer. Compare frames inside a configurable region around the feeder.
+- **Outdoors**, compare periodic camera checks with a low-power trigger such as a passive infrared (PIR) sensor.
+- **Before choosing**, count missed short visits and false wakes for each outdoor option.
+
+### How to capture the arrival
+
+1. **Detect motion.** A frame that passes the configured motion threshold counts as one activity hit.
+2. **Keep the first photo.** Hold it in memory while waiting for confirmation so the burst can include the arrival.
+3. **Capture a short burst** when a second hit arrives within the [confirmation window](#event-management).
+4. **Choose a sharp, well-exposed crop** of the feeder region.
+
+Size the image buffer using measured free memory. Log image failures separately.
 
 ## Event management
 
-Group positive hits from one device and boot using a monotonic clock. The initial replay values are examples for testing, not field settings.
+Group hits from **one device and one boot** using a monotonic clock. Use the [example timings](DATA.md#worked-example) for replay only.
 
 | State | Input | Action |
 | --- | --- | --- |
@@ -36,22 +49,58 @@ Group positive hits from one device and boot using a monotonic clock. The initia
 | Active | No new hit for the full quiet interval | Close at the last hit. Reconsider any hit at the deadline as a new candidate. |
 | End of replay | Input ends | Flush a confirmed event and discard an isolated hit. |
 
-On the camera a timer closes the event even if no further frame arrives. In a replay the next hit or end of input advances time. Only successfully stored events enter the gallery. See the [data contract](DATA.md).
+### When events close
 
-An event measures activity, not occupancy. A stationary bird can be split across events. Two birds can share one event. A squirrel or reflection can trigger an event. Preserve these as evaluation cases. Species prediction and human confirmation are independent of grouping.
+- **On the camera**, a timer closes the event even if no more frames arrive.
+- **In replay**, the next hit or the end of the input advances time.
+
+### What an event tells you
+
+Event counts cannot tell you how many birds are present. Test all three cases.
+
+- A bird that stays still can appear in several events.
+- Two birds can share one event.
+- A squirrel or a reflection can trigger an event.
+
+Group hits independently of species predictions and human review.
 
 ## Storage and recovery
 
-- Prototype with photos and one JSON manifest per event on microSD. Consider a rebuildable SQLite index only if measured gallery latency justifies it.
-- Write to a staging directory, close and flush images, then publish the completed manifest last. On boot, validate the manifest and listed files before showing them. Quarantine incomplete events and report their count.
-- Keep a free-space reserve. Default to stopping new saves and showing a storage warning at the limit. Optional rotation removes the oldest completed, unprotected events first. Pin owner-selected photos and pending training exports. Never reclaim an active write.
-- Keep recording locally through network failures. Retry camera and card initialization with bounded backoff. Show degraded status and last successful save if recovery fails. Use a watchdog for stalls.
-- Version the region of interest, sampling interval, sensitivity, confirmation and quiet times, burst size and retention settings. Reject invalid values and retain the previous working configuration.
-- Expose free space, uptime, reset cause, frame drops, failed writes, clock state, firmware version and last capture locally. Avoid storing secrets or photo contents in logs.
+- Store photos and one JSON manifest per event on microSD.
+- Show only [successfully stored events](DATA.md#proposed-on-device-record) in the gallery.
+- Consider a rebuildable SQLite index only if measured gallery latency warrants it.
+
+### Save and recover an event
+
+1. Write photos to a staging directory.
+2. Flush and close the image files. Publish the completed manifest last.
+3. On boot, validate the manifest and every listed file before showing the event.
+4. Quarantine incomplete events and report how many were found.
+
+### When space runs low
+
+- **By default**, stop saving new events and show a warning when free space reaches the reserve.
+- **If rotation is enabled**, remove the oldest completed, unprotected events first.
+- **Always** protect active writes from deletion. Pin owner-selected photos and pending training exports.
+
+### When a component fails
+
+- **Network outage.** Keep recording locally.
+- **Camera or card initialization failure.** Retry with bounded backoff. If retries fail, show degraded status and the last successful save.
+- **Stalls.** Use a watchdog.
+
+### Configuration and diagnostics
+
+- Version the feeder region, sampling interval, sensitivity, confirmation window, quiet interval, burst size and retention settings.
+- Reject invalid settings and keep the last working configuration.
+- Show free space, uptime, reset cause, frame drops, failed writes, clock state, firmware version and last capture locally.
+- Keep secrets and photo contents out of logs.
 
 ## Serve and power
 
-The local interface shows today's events, the last observation and photo details. Keep a separate view for unsynchronized timestamps. Give capture priority over live view. Store photographs only in the first release.
+- Show today's events, the last observation and photo details in the local interface.
+- Give events with unsynchronized timestamps a separate view.
+- Prioritize capture over live view. Store only photographs in the first release.
 
 | Mode | Viewing and sync | Capture |
 | --- | --- | --- |
@@ -59,12 +108,33 @@ The local interface shows today's events, the last observation and photo details
 | Outdoor battery | Short scheduled or manually started sessions | Wake, inspect, save, sleep |
 | Outdoor solar | Extend sessions only when measured energy allows | Same sleep policy with battery monitoring |
 
-A sleeping device cannot answer a web request. Show the last sync time and next planned session on a paired client. Support manual wake for maintenance. Test a known-good rollback path before unattended firmware or model updates.
+A sleeping camera cannot answer web requests.
+
+- Show the last sync time and next planned session on the paired client.
+- Allow manual wake for maintenance.
+- Test rollback before unattended firmware or model updates.
 
 ## Access and feedback
 
-Pair locally with owner approval. Require authenticated access for photos and live view, and owner permissions for corrections, configuration and export. Avoid public routes, default shared credentials and automatic uploads. Keep recordings away from the legacy demo.
+### Who can do what
 
-For later training, the owner can enable a daily **read-only pull** from a development computer during an awake window. The training client cannot write labels or install models. The local owner interface records corrections separately from predictions.
+- **Owner only** — approve local pairing, correct labels, change settings and authorize exports.
+- **Authenticated users** — view photos and live video.
+- **Training computer** — pull data only when the owner enables export. It cannot write labels or install models.
 
-Use a durable change cursor covering new events and later label edits. Copy the [selected data](DATA.md), verify photo contents and advance the client cursor only after a durable copy. Retry idempotently after a missed window. Owners release pinned items after confirming export. Capture and review work without this client.
+### Privacy and permissions
+
+- Store owner corrections separately from predictions.
+- Keep recordings off the legacy demo.
+- Avoid public routes, shared default credentials and automatic uploads.
+
+### Optional training export
+
+The owner can enable a daily **read-only pull** from a development computer. Capture and review work without it.
+
+1. While the camera is awake, copy the [selected data](DATA.md#optional-training-export), including new events and later label edits.
+2. Verify the photos and save the copy to persistent storage.
+3. Only then update the client's saved position in the change history (the change cursor).
+4. After confirming the export, the owner can release pinned items.
+
+If the client misses a window, retry without duplicating data.
