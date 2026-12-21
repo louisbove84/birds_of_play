@@ -22,6 +22,7 @@ export default function handler(req, res) {
     if (req.url === '/api/pipeline-status') {
         res.status(200).json({
             status: 'success',
+            source: 'legacy-demo',
             lastRun: '2025-01-25T03:29:37.000Z',
             results: {
                 framesProcessed: 65,
@@ -43,7 +44,7 @@ export default function handler(req, res) {
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>🦅 Birds of Play - DBSCAN Motion Detection</title>
+        <title>Birds of Play | Legacy DBSCAN demo</title>
         <style>
             body {
                 font-family: Arial, sans-serif;
@@ -281,7 +282,10 @@ export default function handler(req, res) {
     <body>
         <div class="container">
             <h1>🦅 Birds of Play</h1>
-            <p class="subtitle">Advanced Motion Detection with DBSCAN Clustering</p>
+            <p class="subtitle">Legacy demo of the desktop motion detection project</p>
+            <p>This page shows historical examples. Follow the
+                <a style="color: inherit;" href="https://github.com/louisbove84/birds_of_play">local wildlife camera project on GitHub</a>.
+            </p>
 
             <div class="nav-links">
                 <a href="/" class="nav-link nav-link-active" aria-current="page">🏠 Home</a>
@@ -336,8 +340,8 @@ export default function handler(req, res) {
             </div>
 
             <div class="demo-section">
-                <h2>Latest Pipeline Test Results</h2>
-                <p>Full pipeline test completed successfully with DBSCAN implementation!</p>
+                <h2>Historical desktop demo results</h2>
+                <p>These fixed sample figures describe the earlier DBSCAN demo. Camera performance is still unmeasured.</p>
                 
                 <div class="demo-results">
                     <div class="result-card">
@@ -371,7 +375,7 @@ export default function handler(req, res) {
 
             <div style="margin-top: 40px; opacity: 0.8; font-size: 0.9rem;">
                 <p>🚀 Deployed on Vercel | ⚡ Powered by Modern C++ & Machine Learning</p>
-                <p>Latest commit: <code>ff85cd8</code> - DBSCAN clustering implementation</p>
+                <p>Desktop demo revision <code>ff85cd8</code></p>
             </div>
         </div>
 

@@ -1,17 +1,18 @@
 ## Issue
 
-<!-- Closes # -->
+<!-- Link the issue, or summarize the direct request if one started the work. -->
 
 ## What changed
 
 ## How verified
 
-<!-- Command and result. Do not cite a green Actions run unless the workflow actually failed on errors. -->
+<!-- Give the command, actual result and baseline if relevant. Distinguish synthetic replay from camera trials. List unrun checks and why. -->
 
 ## Out of scope
 
 ## Checklist
 
-- [ ] Change stays inside the issue scope
-- [ ] Frozen desktop demo left untouched, unless the issue allowed it
-- [ ] Verify command was run and the result is reported above
+- [ ] Changes stay within the requested scope.
+- [ ] Archive and deployment changes, if any, are explicitly scoped.
+- [ ] Verification covers the acceptance criteria or identifies missing evidence.
+- [ ] A human will review and merge.

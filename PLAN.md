@@ -1,121 +1,51 @@
 # Birds of Play overall plan
 
-PLAN.md records decisions and sequencing only: what was decided, in what order, and which milestones follow. [ARCHITECTURE.md](ARCHITECTURE.md) is the single source of truth for how the system is built. Any technical detail here is a link or reference, not a restatement.
-
-Working structure for discussion. This file does not approve implementation. Wait for review before major changes.
+This document records product decisions and sequencing. [Architecture](ARCHITECTURE.md) describes how the camera should work. Each phase requires separate implementation and evidence. The roadmap alone does not authorize a rollout.
 
 ## Purpose
 
-Birds of Play is a long-term, local-first wildlife observation project.
+Build an affordable, serviceable, 3D-printed wildlife camera that a family can use to follow activity at a backyard feeder. Start indoors, with a fixed camera looking through a window in daylight. Work toward a self-contained outdoor module for feeders and birdhouses.
 
-The initial product is a small, affordable, 3D-printed camera that can detect, photograph, and document backyard birds. Species identification comes after visit capture.
-
-The first prototype operates indoors, looking through a window at an outdoor feeder. The eventual product is a self-contained outdoor unit for feeders, birdhouses, and other observation locations.
-
-Longer-term research may include individual bird identification, behavior, autonomous camera control, and observation of nesting families.
-
-This is primarily an engineering and personal development project, with optional commercialization. Time budget is about 3–5 hours per week.
+The project is for engineering practice and personal use. Budget about 3–5 hours a week. Commercialization remains optional.
 
 ## Living product target
 
-This target is open. It describes what an end user would want, and it will be refined from user feedback. It is not a frozen scope.
-
-An end user would want a live view of the feeder now. A today view would list who has visited. Species names can come later. The visit list and visit drill-down ship without them. From a visit, the user can choose to open that visit, or see the visit history and the last-visit time. Clip playback is part of this longer-term target. The experience should be tested and evolved with real users, including the owner's kids.
-
-Phase 2 is the first slice of this target. It is visit capture only. How capture, storage, and the local interface work is defined in [ARCHITECTURE.md](ARCHITECTURE.md).
+A family member can open today's activity, inspect the best photo from a burst and find the previous event. Test the experience with the family, including children. Make uncertain results visible. Add species history once identification is measured. Live view depends on available power. Clip playback can wait.
 
 ## Design principles
 
-- Local-first processing.
-- No required subscription, cloud infrastructure, external AI API, or dedicated home server in the finished product.
-- The owner keeps the collected data.
-- Modular, replaceable hardware.
-- Low power, affordable manufacturing, and a small footprint.
-- Reliable unattended operation.
-- Incremental milestones that actually work.
-- Prefer measured engineering improvements over extra dependencies or premature abstraction.
-- The physical device is the primary product. Every later addition has to earn its place by improving that device.
-
-## Two environments
-
-Development stays on a computer. Production stays on the camera. The development machine trains and evaluates. It is outside the camera loop. How those roles are built is defined in [ARCHITECTURE.md](ARCHITECTURE.md).
-
-Do not add hosted infrastructure or a complex frontend without a demonstrated requirement.
-
-## Indoor prototype
-
-The first camera sits against a window and watches an outdoor feeder. Daytime and a stationary camera come first.
-
-Whether the XIAO ESP32-S3 Sense remains the candidate is still open, pending a through-window image-quality check. An alternative board is allowed if that check, or later measurements, justify it.
-
-The indoor prototype should be compact, serviceable, and inexpensive to build. The cost target stays below $60 for prototype hardware, excluding development and manufacturing equipment. Enclosure and mounting choices follow measurement, not a locked parts list.
-
-What the prototype must do is the Phase 2 decision below.
-
-## Machine learning
-
-Species identification is out of Phase 2. Later training stays on the development machine. Model choices, training method, and licensing checks are implementation details and belong in [ARCHITECTURE.md](ARCHITECTURE.md) once they are decided.
-
-The future feedback loop for species identification is a decided item below. Phase 2 has no model.
-
-## Metrics
-
-Set baselines before setting targets. Do not claim accuracy, reliability, or hardware fitness without test data.
-
-Later phases should measure detection quality, missed visits, false activations, resource use, uptime, and recovery. Species accuracy matters only after identification is in scope.
+- The owner controls the data. Core operation needs no subscription, external AI API, cloud service or dedicated home server.
+- Keep capture and storage on the camera. The development computer can replay recordings, evaluate changes and later train models.
+- Keep indoor hardware below $60, excluding development and manufacturing equipment. Record actual costs before selecting parts.
+- Prefer replaceable parts, low power and reliable unattended operation. Measure improvements before adding dependencies.
+- Keep the old Vercel demo separate. Leave archived code out of the new runtime.
+- Minimize wildlife disturbance. Do not modify an occupied nest for testing.
 
 ## Roadmap
 
-The order is:
+| Phase | Deliverable | Evidence required to advance |
+| --- | --- | --- |
+| 1. Repository reset | Active instructions, scoped tasks and honest CI | Replay checks run from a clean checkout. A broken check fails the job. |
+| 2. Camera feasibility | A through-window trial on a candidate board | Save sample images, costs, timing and memory readings. Record a keep, adjust or replace decision with reasons. Repeat if evidence is insufficient. |
+| 3. Activity capture | Group motion into events and save photo bursts locally | Replay a known sequence, observe a daylight run independently, compare misses and false triggers, and recover completed records after offline use and a restart. |
+| 4. Local review | Browse activity and open a photo on the local network | A family member can find an event and correct its label offline. Check access controls, full storage and capture during viewing. |
+| 5. Identification | Optional on-device species predictions | Evaluate held-out visits, unknown birds and non-bird examples. Report per-class errors, latency and memory before enabling predictions. |
+| 6. Outdoor operation | Weather protection and measured battery or solar operation | Record active and sleeping current, trigger misses, environmental limits and recovery during an outdoor trial. |
+| 7. Research | One experiment at a time | Compare against a baseline and explain what the family or wildlife observer gains. |
 
-1. Fresh start. Keep only the existing Vercel deployment setup. Do not carry the old codebase or archived files forward.
-2. Phase 2 visit capture, the first slice of the living product target.
-3. Embedded hardware feasibility, after the through-window check.
-4. Embedded product work, once the hardware choice is confirmed.
-5. Outdoor product, including the outdoor wake decision.
-6. Advanced research, one capability at a time, and only when justified.
+## Next five hours
 
-Wildlife-facing hardware should minimize disturbance.
-
-## Personal skills
-
-The project is also a way to build skills over time, starting with the hardware and software needed for the camera, and only later with research topics. The order of learning follows the roadmap.
-
-## Commercial notes
-
-Commercialization stays optional. If small-batch production is considered later, decide from cost, assembly, reliability, and licensing evidence. Use independently developed code and appropriately licensed datasets.
-
-## Documents
-
-`PLAN.md` owns decisions and sequencing. [ARCHITECTURE.md](ARCHITECTURE.md) owns how the system is built. Other documents are not created by this plan until the open documentation decision is settled.
-
-## Proposed agent skills
-
-These four skills are proposals. They are not implemented yet.
-
-The idea-to-merged-code loop needs four core skills:
-
-1. Scope an issue. Turns a raw idea into a bounded task with acceptance criteria.
-2. Implement an issue. Writes code against that scope and opens the pull request.
-3. Fix CI. Reads a failing check and patches it without expanding scope.
-4. Review a change. Walks the diff for interface breaks and missing tests.
-
-Each of the four skills will live as its own folder under `.cursor/skills`, with a `SKILL.md` that states the outcome and the boundaries. The skill files will not hardcode commands or file paths.
+Run the [camera feasibility protocol](EVALUATION.md). The XIAO ESP32-S3 Sense is a candidate. Test the actual sensor and feeder distance before choosing a board. Skip the enclosure, model, database, dashboard, battery and solar work for this trial.
 
 ## Open decisions
 
-These are the points this plan still needs a discussion to settle:
+- Which lens, mounting distance and board produce usable photographs within budget?
+- What activity thresholds and quiet interval work at this window? Set targets after recording a baseline.
+- Does local browsing justify an index such as SQLite? Measure on the selected hardware.
+- What wake source and viewing schedule fit the outdoor energy budget?
 
-1. Whether the XIAO ESP32-S3 Sense remains the candidate after a through-window image-quality check.
-2. What the first five-hour milestone includes, and what it deliberately leaves out.
-3. Whether the documentation set above is created now, or after those decisions are locked.
+## Longer term
 
-## Decided
+Explore individual identification, behavior, autonomous observation and nesting histories after the basics work. Assess licensing, assembly time, repair cost and support needs before considering sales. Use independently developed code and appropriately licensed data and models.
 
-Start fresh. Retain nothing from the old codebase or archived files. The only thing carried over is the existing Vercel deployment setup.
-
-Phase 2 is visit capture only, with no species identification. An activity trigger starts a short photo capture. The MVP stores photos and metadata only. MVP storage is on-device, on the microSD card. A visit is recorded once without recounting. Video clip storage is deferred to a later phase. How capture and storage work is defined in [ARCHITECTURE.md](ARCHITECTURE.md).
-
-The indoor prototype uses a camera-based activity check, because a motion sensor cannot see through glass. The outdoor solar build prefers a low-power motion sensor, with the camera-based check as the fallback. The outdoor choice is preferred because the motion sensor uses much less power. How the wake layer is built is defined in [ARCHITECTURE.md](ARCHITECTURE.md).
-
-Daily data sync supports the future species-identification feedback loop. Once a day, the development machine pulls new visit records and label corrections from the camera. The camera does not accept inbound pushes. How that sync works is defined in [ARCHITECTURE.md](ARCHITECTURE.md).
+[Agent instructions](AGENTS.md) cover contributions and review. [Event data](DATA.md) and [evaluation](EVALUATION.md) describe the two contracts used in testing. Record a hardware bill of materials when the board decision is supported by measurements.

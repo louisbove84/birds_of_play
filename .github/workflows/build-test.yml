@@ -1,70 +1,35 @@
-name: Build and Test
+name: Activity replay
 
 on:
   push:
-    branches: [ main, develop ]
+    branches: [main, develop]
   pull_request:
-    branches: [ main, develop ]
+    branches: [main, develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
-  build-and-test:
-    runs-on: ubuntu-22.04
-    strategy:
-      matrix:
-        compiler: [gcc, clang]
-        build_type: [Debug, Release]
-
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-    - uses: actions/checkout@v4
-      with:
-        submodules: recursive  # Include spdlog submodule
-
-    - name: Install dependencies
-      run: |
-        sudo apt-get update
-        sudo apt-get install -y \
-          build-essential \
-          cmake \
-          libopencv-dev \
-          libgtest-dev \
-          libyaml-cpp-dev \
-          pkg-config
-        
-        if [ "${{ matrix.compiler }}" = "clang" ]; then
-          sudo apt-get install -y clang
-        fi
-
-    - name: Configure and Build
-      run: |
-        echo "=== Debug Info ==="
-        pwd
-        ls -la
-        echo "=== Source Directory ==="
-        ls -la src/ || echo "src/ not found"
-        echo "=== Motion Detection Directory ==="
-        ls -la src/motion_detection/ || echo "motion_detection/ not found"
-        echo "=== Submodules ==="
-        git submodule status
-        echo ""
-        
-        mkdir build && cd build
-        echo "=== CMake Configuration ==="
-        cmake -DCMAKE_BUILD_TYPE=${{ matrix.build_type }} \
-              -DCMAKE_CXX_COMPILER=${{ matrix.compiler }} \
-              -DBUILD_TESTING=ON \
-              .. || echo "CMake failed"
-        
-        echo "=== Build ==="
-        make -j$(nproc) || echo "Make failed"
-
-    - name: Run Basic Tests
-      run: |
-        cd build
-        # Just try to run the main executable to verify it works
-        ./birds_of_play --help 2>/dev/null || echo "Main executable built successfully"
-        
-        # Try to run tests if they exist
-        if [ -f "src/motion_detection/motion_processor_test" ]; then
-          echo "Running motion processor test..."
-          ./src/motion_detection/motion_processor_test || echo "Test completed"
-        fi
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+      - name: Check the timing contract
+        run: |
+          python3 - <<'PY'
+          import unittest
+          suite = unittest.defaultTestLoader.discover("tests")
+          if not suite.countTestCases():
+              raise SystemExit("No replay tests were discovered")
+          result = unittest.TextTestRunner(verbosity=2).run(suite)
+          raise SystemExit(0 if result.wasSuccessful() else 1)
+          PY
+      - name: Replay the documented input
+        run: python3 tools/replay.py tests/fixtures/activity.json

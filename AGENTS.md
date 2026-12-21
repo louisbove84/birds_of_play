@@ -42,6 +42,8 @@ Do not merge. Do not push to `main`. Do not start work from an unlabeled issue u
 
 Every pull request must say how it was checked.
 
+For timing changes, run `python3 -m unittest discover -s tests -v` and `python3 tools/replay.py tests/fixtures/activity.json`. Use the `benchmark-evaluate` skill and `EVALUATION.md` for baseline comparisons. Separate synthetic results from camera observations and flag any checks that still require hardware.
+
 Report the commands you ran and whether they actually passed. A green workflow result is not proof if the underlying command failed.
 
 When a check fails, read the log, fix the cause, push, and re-run the same check.
