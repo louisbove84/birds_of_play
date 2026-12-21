@@ -1,0 +1,13 @@
+---
+description: C++ style and structure rules for Birds of Play runtime and tests
+globs: "**/*.{cpp,hpp,h,cc}"
+alwaysApply: false
+---
+
+# C++ style
+
+- Follow `.cursorrules` for naming, RAII, includes, and test expectations.
+- Prefer C++17, smart pointers, and const references for large inputs.
+- Keep headers in `include/` and sources in `src/` when adding new runtime code.
+- Add or update a test when behavior changes.
+- Do not revive removed tracker, MongoDB, or pybind11 paths unless the issue asks for that.
