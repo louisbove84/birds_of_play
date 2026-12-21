@@ -308,13 +308,14 @@ Then recommend the smallest end-to-end milestone that fits in about five hours, 
 
 These are the points this plan still needs a discussion to settle:
 
-1. Whether Phase 2 must include species identification, or only visit capture and local event storage.
-2. Whether the XIAO ESP32-S3 Sense remains the candidate after a through-window image-quality check.
-3. Which pieces of the current repository are retained, and which stay frozen until a later phase.
-4. What the first five-hour milestone includes, and what it deliberately leaves out.
-5. Whether the documentation set above is created now, or after those decisions are locked.
+1. Whether the XIAO ESP32-S3 Sense remains the candidate after a through-window image-quality check.
+2. Which pieces of the current repository are retained, and which stay frozen until a later phase.
+3. What the first five-hour milestone includes, and what it deliberately leaves out.
+4. Whether the documentation set above is created now, or after those decisions are locked.
 
 Decided:
+
+Phase 2 is visit capture only. A motion or blob trigger in a configurable region of interest fires a short photo burst. Photos and metadata are stored locally, and a visit is recorded once without recounting. Phase 2 does not include species identification.
 
 The indoor prototype will use duty-cycled camera frame differencing as the initial activity trigger, because a PIR sensor cannot see through glass. The outdoor solar build will use a low-power PIR sensor, such as the AM312, as the preferred always-on wake trigger, with camera frame differencing as the fallback. PIR standby is roughly 21 to 52 times lower power than the camera-based methods.
 
