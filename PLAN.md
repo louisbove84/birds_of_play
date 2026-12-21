@@ -18,6 +18,14 @@ Longer-term research may include individual bird identification, behavior, auton
 
 This is primarily an engineering and personal development project, with optional commercialization. Time budget is about 3–5 hours per week.
 
+## Living product target
+
+This target is open. It describes what an end user would want, and it will be refined from user feedback. It is not a frozen scope.
+
+An end user would want live video of the feeder now. A today view would list who has visited. Species names can come later. The visit list and clip drill-down ship without them. From a visit, the user can choose to watch the clip, or see the visit history and the last-visit time. The experience should be tested and evolved with real users, including the owner's kids.
+
+Phase 2, visit capture, is the first slice of this target. It stores short video segments alongside stills and metadata, not stills alone, so the serve layer can play clips back.
+
 ## Design principles
 
 - Local-first processing.
@@ -200,6 +208,8 @@ The pasted brief listed earlier work that still needs verification: C++ and Open
 - Capture and organize observation events.
 - Select high-quality photographs.
 - Establish a repeatable data-collection pipeline.
+
+Phase 2 is the first slice of the living product target. Visit capture stores short video segments alongside stills and metadata, so clips can be played back later.
 
 ### Phase 3 — Embedded hardware feasibility
 
