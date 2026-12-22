@@ -38,37 +38,47 @@ opens the disclosure. The matching name also works in plain HTML previews. -->
 <details>
 <summary><strong>Full architecture diagram</strong> · See the components and feedback loop</summary>
 
-**Solid arrows** show the indoor MVP. **Dotted arrows** show later capabilities. The loop from **5** to **3** improves bird presence. See [desktop teachers and student models](#user-content-desktop-teachers-and-student-models) for the separate species path.
+<a id="full-diagram" name="user-content-full-diagram" href="#overview">↑ Back to overview</a>
+
+Read **left to right**. Solid arrows show the indoor MVP. Dotted arrows show later capabilities.
 
 ```mermaid
-flowchart TD
+flowchart LR
     subgraph camera["1. Image capture"]
+        direction TB
         W["Timer wake"] --> B["Photo burst"]
     end
     subgraph storage["2. Local storage"]
+        direction TB
         J["Save JPEGs"] --> S["Publish event.json"]
     end
     subgraph analysis["3. Bird presence"]
-        D["Feeder crop"] -.-> A["Active model inference"]
-        A -.-> P["Presence decision"]
+        direction TB
+        D["Feeder crop"] -.-> A["Run active model"]
+        A -.-> P["Bird, empty or unclear"]
     end
     subgraph visits["4. Visit tracking"]
+        direction TB
         O["Occupancy tracker"] -.-> V["Visit manager"]
         V -.-> T["Bird tracker"]
     end
     subgraph review["5. Review and learning"]
-        H["RT-DETR on desktop"] -.-> R["Review and label"]
-        R -.-> C["Train presence student"]
+        direction TB
+        H["RT-DETR boxes"] -.-> R["Review and label"]
+        R -.-> C["Train presence model"]
         C -.-> E["Compare models"]
         E -.->|Checks pass| G["Owner approval"]
     end
-    B --> J
-    S -.-> D
-    S -.-> H
-    P -.-> O
-    P -.-> R
-    G -.->|Replace model| A
+    camera --> storage
+    storage -.-> analysis
+    analysis -.-> visits
+    visits -.-> review
+    storage -.->|Saved photos| review
+    analysis -.-> review
+    review -.->|Approved model| analysis
 ```
+
+**Learning loop** — Start with saved photos from **2**. Use predictions from **3** and visits from **4** as they become available. Only an owner-approved model returns from **5** to **3**. See [desktop teachers and student models](#user-content-desktop-teachers-and-student-models) for species identification.
 
 [1. Image capture](#user-content-open-part-1) · [2. Local storage](#user-content-open-part-2) · [3. Bird presence](#user-content-open-part-3) · [4. Visit tracking](#user-content-open-part-4) · [5. Review and learning](#user-content-open-part-5)
 
@@ -277,15 +287,53 @@ flowchart TD
 
 ### Desktop teachers and student models
 
-A **teacher** suggests labels on the development computer. A **student** is a smaller model we train for one task. Start with human-confirmed labels. Try a small MobileNet for each task and measure what fits on the camera.
+Keep the **teachers** on the development computer. They suggest labels for the owner to check. Start with a small **student** trained on confirmed examples for just one task. Test presence on the camera first. Species can stay on the computer.
 
-| Desktop model | Role | Weight license |
-| --- | --- | --- |
-| [RT-DETR R18](https://huggingface.co/PekingU/rtdetr_r18vd) | Propose bird boxes on the full frame. Check which birds are inside the feeder region. | Apache 2.0 |
-| [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) | Rank a local list of possible species for each bird crop. Show the top three for review. | MIT |
-| [BirdClass-NA](https://huggingface.co/houlette/birdclass-na) | Compare predictions on the same crops in a separate noncommercial benchmark. | CC BY-NC 4.0 |
+| Desktop model | Job | Weight file | Compute per image | Ship in a product? |
+| --- | --- | --- | --- | --- |
+| [RT-DETR R18](https://huggingface.co/PekingU/rtdetr_r18vd) | Draw bird boxes on the full frame. | [80.9 MB](https://huggingface.co/PekingU/rtdetr_r18vd/tree/main) | [60 GFLOPs](https://github.com/lyuwenyu/RT-DETR) at 640×640 | **Yes** · [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
+| [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) | Rank local species for each crop. Show the top three. | [1.71 GB](https://huggingface.co/imageomics/bioclip-2/blob/main/open_clip_model.safetensors) | ≈162 GFLOPs at 224×224 | **Yes** · [MIT](https://opensource.org/license/mit) |
+| [BirdClass-NA](https://huggingface.co/houlette/birdclass-na) | Separate noncommercial comparison only. | [349 MB](https://huggingface.co/houlette/birdclass-na/tree/main) | ≈46 GFLOPs at 224×224 | **No** · [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/legalcode.en) |
 
-During review, the owner can add a missed box, remove a false detection or leave a species unknown.
+**Apache 2.0 and MIT allow commercial use without retraining.** Train a smaller model when the camera needs to use less memory or power.
+
+<details>
+<summary>What to include when shipping a model</summary>
+
+- **Apache 2.0** — Include the license, retain applicable attribution and NOTICE text, and mark modified files prominently.
+- **MIT** — Include the copyright notice and full MIT license.
+- **CC BY-NC 4.0** — BirdClass-NA's training code is Apache 2.0. Its weights are noncommercial. Fine-tuning or quantizing them keeps that restriction. Without separate commercial rights, keep its weights, predictions and scores out of product development, including [student training](DATA.md#teacher-predictions).
+- **Before release** — Check the exact weights, training data rights, runtime and dependencies separately. Record their versions and licenses, including any student starting weights.
+
+</details>
+
+#### How much smaller could a student be?
+
+[ST's MobileNet V1 measurements](https://github.com/STMicroelectronics/stm32ai-modelzoo/blob/v4.1.0/image_classification/mobilenetv1/README.md) give a reference for three **INT8** configurations. ST used RGB flower images on an STM32H7, with timing on one 400 MHz STM32H747I-DISCO CPU. Bird accuracy and performance on our camera are still unknown.
+
+| Candidate input and width | Weight flash | Inference RAM | Time per image |
+| --- | ---: | ---: | ---: |
+| Presence · 96×96 · 0.25× | 215 KiB | 64 KiB | 31 ms |
+| More detail · 224×224 · 0.25× | 215 KiB | 272 KiB | 166 ms |
+| Species crop · 224×224 · 0.5× | 813 KiB | 457 KiB | 478 ms |
+
+- **Presence** — The small example uses about **1/370 of RT-DETR's weight storage**. It answers “bird or empty?” for a fixed feeder region. It cannot draw boxes. Check for missed small birds before increasing resolution. In ST's example that change alone costs over four times the RAM.
+- **Species** — The wider example uses about **1/2,000 of full BioCLIP 2's weight storage**. It needs a crop and a fixed species list. Check look-alike species on held-out visits before moving it onto the camera.
+- **What saves space** — A smaller network needs fewer weights. INT8 uses one byte per weight versus four for FP32. [Distillation](#user-content-when-to-try-knowledge-distillation) tests whether teacher scores improve accuracy at that size. Retraining the same network at the same precision leaves its weight size essentially unchanged.
+
+<details>
+<summary>How to read the numbers and test device fit</summary>
+
+- **Storage** — Compare one published checkpoint with ST's weight flash using decimal MB and GB and 1,024 bytes per KiB. BioCLIP 2 includes both image and text encoders. The student examples have different outputs and exclude code. These ratios describe weight storage only.
+- **Compute** — RT-DETR reports its operation count. For [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2/blob/main/open_clip_config.json) and [BirdClass-NA](https://huggingface.co/houlette/birdclass-na/blob/main/config.json), estimate the image encoder only, with species text precomputed. Count two operations per multiply-add. For 257 tokens, width `d` and `L` layers, the main transformer blocks cost roughly `2 × L × (12 × 257 × d² + 2 × 257² × d)` operations. This excludes preprocessing and gives no timing guarantee.
+- **Memory** — ST counts activations and runtime in RAM. Teacher file sizes give a rough weight budget if loaded in full at the stored precision. Peak RAM also depends on temporary tensors, image decoding and camera buffers.
+- **Device test** — Replay the same saved bursts with inference off, then on. Compare peak RAM, flash including code, time per burst, energy, dropped frames and failed writes. Check recall and false alarms on the same labeled visits. Keep inference on the computer if it disrupts capture.
+
+</details>
+
+#### How the students learn
+
+During review, check which birds are inside the feeder region. The owner can add a missed box, remove a false detection or leave a species unknown.
 
 ```mermaid
 flowchart TD
