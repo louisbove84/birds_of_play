@@ -1,6 +1,6 @@
 # Birds of Play architecture
 
-The [indoor MVP](PLAN.md#indoor-mvp) ends at local storage. The desktop replay implements event grouping. Camera behavior is still untested.
+The [indoor MVP](PLAN.md#indoor-mvp) ends at local storage. The desktop replay groups motion into events. The [occupancy tracker](#occupancy-tracker) is a proposal for linking those events into feeder visits. Camera behavior is still untested.
 
 ```mermaid
 flowchart TD
@@ -37,6 +37,8 @@ Size the image buffer using measured free memory. Log image failures separately.
 
 ## Event management
 
+An **event** groups nearby motion hits. A **visit** lasts while the feeder stays occupied. The quiet interval closes an event even if a bird is still there.
+
 Group hits from **one device and one boot** using a monotonic clock. The [example timings](DATA.md#worked-example) apply only to the synthetic recording. Calibrate motion sensitivity, confirmation and quiet times against observations at the window.
 
 | State | Input | Action |
@@ -62,6 +64,56 @@ Event counts cannot tell you how many birds are present. Test all three cases.
 - A squirrel or a reflection can trigger an event.
 
 Group hits independently of species predictions and human review.
+
+## Occupancy tracker
+
+**Proposed first step** — count one visit from confirmed presence until the feeder is consistently empty. A second bird can arrive during the same visit.
+
+A motionless bird and an empty feeder can both produce zero motion hits. Check the image periodically while a visit is open. One approach is to compare the feeder crop with a known empty view.
+
+```mermaid
+flowchart TD
+    Idle["No open visit"] -->|Motion| Check{"Presence confirmed?"}
+    Check -->|No| Idle
+    Check -->|Yes| Open["Assign a visit ID"]
+    Open --> Burst["Link arrival burst if available"]
+    Burst --> Sample["Check feeder on a timer"]
+    Sample --> State{"Feeder state?"}
+    State -->|Occupied or unclear| Keep["Keep the same visit ID"]
+    Keep --> Sample
+    State -->|Empty| Confirm{"Empty long enough?"}
+    Confirm -->|No| Sample
+    Confirm -->|Yes| Close["Close the visit"]
+    Close --> Idle
+```
+
+- **Still occupied** — reset the empty timer and link new bursts to the same visit.
+- **Unclear or missing frame** — keep the visit open. Discard any partial run of empty observations.
+- **Apparently empty** — require consecutive clear observations of an empty feeder before closing. Tune this interval separately from the motion timeout using labeled footage.
+
+### Visit, track and bird IDs
+
+Start with occupancy alone. Add tracks when the camera can follow individual birds across frames. Identifying a returning bird is a separate, later capability.
+
+| ID | What it represents | Assignment rule |
+| --- | --- | --- |
+| `visit_id` | One continuous period of feeder occupancy | Assign once at confirmed arrival. Reuse until the feeder clears. |
+| `track_id` | One continuous path within a visit | Record first and last sightings per track. Start a new track for another bird or after losing continuity. |
+| `bird_id` | An individual across visits | Leave unknown unless independent evidence links tracks to the same bird. Species alone is insufficient. |
+
+One visit can span several motion events. Each retains its own `event_id`. The [current JSON format](DATA.md#proposed-on-device-record) stays unchanged until the proposed IDs are implemented.
+
+### Example with tracking enabled
+
+- **0 s** — the first bird lands. The camera confirms its presence and opens visit V1 and track T1.
+- **8 s** — the bird moves after sitting still. A new motion event can start within V1.
+- **12 s** — a second bird lands. Track T2 starts within V1.
+- **15 s** — the first bird leaves. T1 ends while T2 continues.
+- **20 s** — the second bird leaves. T2 ends. V1 closes once the empty feeder is confirmed.
+
+**Result** — one visit, two tracks, both bird identities unknown. A return after confirmed vacancy starts a new visit, even if the same bird comes back.
+
+**Counting limits** — a brief departure between samples can merge visits. An obstruction can split one bird’s path into multiple tracks. Report visits and tracks separately from unique birds.
 
 ## Storage and recovery
 
