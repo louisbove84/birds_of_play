@@ -2,7 +2,7 @@
 
 **The first working camera should wake, take a burst and save it.** It can do all three before we add motion detection, bird recognition or tracking.
 
-- **Working today** — the desktop replay groups synthetic motion hits into intervals. It does not capture photos.
+- **Working today** — the [optional desktop replay](DATA.md#optional-desktop-replay) groups synthetic motion hits into intervals. It runs separately from the camera.
 - **Build first** — save a burst and reopen it after a restart. See the [indoor MVP](PLAN.md#indoor-mvp).
 - **Add later** — check saved images for birds, count visits and follow individual birds.
 
@@ -45,43 +45,51 @@ flowchart TD
 
 ## 1. Image capture
 
-### Wake, capture and detection
+### Timer-triggered bursts
 
-1. **Wake on the indoor timer.** Start a short burst immediately. Keep the first frame if usable.
+**The timer is the only trigger for the indoor MVP.** The camera takes photos even if the feeder is empty or a bird sits still.
+
+1. **Start a burst** when the timer expires. Keep the first frame if usable.
 2. **Collect the JPEGs.** Record capture failures separately. Size the buffer and burst using measured free memory.
 3. **Save the burst locally.** Write one record for the burst. A wake with no usable photo produces no completed record.
 
-A timer can fire at an empty feeder. A bird can also arrive and leave between bursts. Use the [window trial](https://github.com/louisbove84/birds_of_play/issues/7) to check the view, then compare photos with independent observations during the [daylight test](https://github.com/louisbove84/birds_of_play/issues/6).
+Two intervals describe the timing.
 
-### What to measure before adding a trigger
+- **Burst interval** — time from the start of one burst to the start of the next.
+- **Frame interval** — time between successive photos in the same burst.
+
+### What to measure during timer capture
+
+Use the [window trial](https://github.com/louisbove84/birds_of_play/issues/7) to check the view, then compare photos with independent observations during the [daylight test](https://github.com/louisbove84/birds_of_play/issues/6).
 
 - **Image quality** — look for detail, glare and blur through the window.
 - **Capture cost** — measure time to the first usable frame, time through file close, minimum free memory and bytes per burst.
-- **Coverage** — count empty bursts, repeated views and missed arrivals. Try a different sampling interval if short visits fall between bursts.
+- **Coverage** — count empty bursts, repeated views and missed arrivals. If short visits fall between bursts, try a shorter burst interval.
 
-If empty bursts use too much storage, compare a simple frame check against the timer baseline. Measure missed arrivals as well as writes avoided.
+### Later options
 
-**Outdoors, later** — try a passive infrared (PIR) sensor to wake the camera for a burst. Camera detection remains the fallback.
+- **Optional motion filter** — if empty bursts use too much storage, compare a frame check against timer capture. Measure missed arrivals as well as writes avoided.
+- **Outdoor camera** — try a passive infrared (PIR) sensor to wake the camera for a burst. Camera detection remains the fallback.
 
 ## 2. Local storage
 
 ### Storage and recovery
 
-- **Indoor MVP** — store each burst’s JPEGs and one [event.json](DATA.md#proposed-on-device-record) together on microSD. One saved burst gets one `event_id`.
+- **Indoor MVP** — store each burst’s JPEGs and one [event.json](DATA.md#proposed-on-device-record) together on microSD. Here, `event_id` identifies one saved burst, even if the photos show no motion.
 - **Visit links** — later, associate bursts with their visit when known. Several bursts can belong to one visit.
 - **Gallery** — show only successfully stored bursts. Start with a usable preview. Later, compare sharpness and exposure when choosing the best photo.
 
-### Save and recover an event
+### Save and recover a burst
 
 1. Write photos to a staging directory.
 2. Flush and close the image files. Publish the completed manifest last.
-3. On boot, validate the manifest and every listed file before showing the event.
-4. Quarantine incomplete events and report how many were found.
+3. On boot, validate the manifest and every listed file before showing the burst.
+4. Quarantine incomplete bursts and report how many were found.
 
 ### When space runs low
 
-- **By default**, stop saving new events and show a warning when free space reaches the reserve.
-- **If rotation is enabled**, remove the oldest completed, unprotected events first.
+- **By default**, stop saving new bursts and show a warning when free space reaches the reserve.
+- **If rotation is enabled**, remove the oldest completed, unprotected bursts first.
 - **Always** protect active writes from deletion. Pin owner-selected photos and pending training exports.
 
 ### When a component fails
@@ -92,7 +100,7 @@ If empty bursts use too much storage, compare a simple frame check against the t
 
 ### Configuration and diagnostics
 
-- **Settings** — version the sampling interval, burst size and retention settings. Version the feeder region and any detection thresholds when those features are enabled. Keep the last working configuration if a change is invalid.
+- **Settings** — version the burst interval, burst size and retention settings. Version the feeder region and any detection thresholds when those features are enabled. Keep the last working configuration if a change is invalid.
 - **Device status** — show free space, uptime, reset cause, clock state and firmware version locally.
 - **Capture health** — show the last capture, dropped frames and failed writes.
 - **Logs** — keep secrets and photo contents out.
@@ -107,33 +115,7 @@ Once storage works, inspect the saved frames in order. This can start on a devel
 
 These observations feed the occupancy tracker. One burst may show a bird arriving or leaving. Keep the order of the observations within a burst.
 
-### Optional motion grouping
-
-A motion detector compares frames. An event manager can group nearby hits if repeated motion becomes a problem. Neither step is required to capture, save or inspect a burst.
-
-- A bird can stay still while the feeder remains occupied.
-- Two birds can share one interval of motion.
-- A squirrel or a reflection can trigger motion without a bird.
-
-### Event management
-
-The existing desktop replay groups hits from **one device and one boot** using a monotonic clock. The [worked example](DATA.md#worked-example) uses synthetic timings. These rules apply only to motion replay.
-
-<details>
-<summary>How the replay opens and closes a motion event</summary>
-
-| State | Input | Action |
-| --- | --- | --- |
-| Idle | First hit | Remember its timestamp and enter candidate. |
-| Candidate | Second hit within the confirmation window, inclusive | Open one event at the first hit. |
-| Candidate | Confirmation window expires | Discard the candidate. The next hit starts a new candidate. |
-| Active | Hit before the quiet interval has elapsed | Extend the same event and update its last hit. |
-| Active | No new hit for the full quiet interval | Close at the last hit. Reconsider any hit at the deadline as a new candidate. |
-| End of replay | Input ends | Flush a confirmed event and discard an isolated hit. |
-
-The next hit or the end of the input advances replay time. If grouping is later used on the device, a timer can close the interval even when no more hits arrive.
-
-</details>
+A bird can sit still, two birds can move together and a reflection can look like motion. Use the images to judge presence.
 
 ## 4. Visit tracking
 
@@ -161,7 +143,7 @@ flowchart TD
 
 - **Occupied** — reset the empty timer. Link the arrival burst, if available, and any new bursts to the same visit.
 - **Unclear or missing frame** — keep the visit open. Discard any partial run of empty observations.
-- **Empty** — require consecutive clear observations before closing. Tune the empty interval using labeled footage independently of any motion timeout.
+- **Empty** — require consecutive clear observations before closing. Use labeled footage to tune how long the feeder must remain visibly empty.
 
 ### Visit, track and bird IDs
 
@@ -206,7 +188,7 @@ These features follow the indoor capture MVP. Capture works offline even if nobo
 ### Serve and power
 
 - **Local gallery** — browse saved bursts and open the best photo. Show the last observation and group bursts by visit once tracking is available.
-- **Clock errors** — show events with unsynchronized timestamps separately.
+- **Clock errors** — show bursts with unsynchronized timestamps separately.
 - **Live view** — prioritize capture over streaming.
 
 | Mode | Viewing and sync | Capture |
@@ -232,7 +214,7 @@ Avoid public routes, shared default credentials and automatic uploads.
 ### Species identification
 
 - **Prediction** — the species model suggests a label for a saved photo. Preserve the original model version, prediction and score.
-- **Correction** — save [owner edits](DATA.md#later-review-and-identification) separately. A correction can arrive long after the event.
+- **Correction** — save [owner edits](DATA.md#later-review-and-identification) separately. A correction can arrive long after capture.
 - **Counting** — species predictions and corrections never decide when a visit starts or ends.
 
 ### Optional training export
@@ -242,7 +224,7 @@ The owner can enable a daily **read-only pull**. The development computer trains
 ```mermaid
 flowchart TD
     subgraph device["Camera"]
-        Events["Saved events"] --> Data["Selected data"]
+        Events["Saved bursts"] --> Data["Selected data"]
         Edits["Label edits"] --> Data
     end
     subgraph computer["Development computer"]
@@ -253,7 +235,7 @@ flowchart TD
     Data --> Pull
 ```
 
-1. While the camera is awake, copy the [selected data](DATA.md#optional-training-export), including new events and later label edits.
+1. While the camera is awake, copy the [selected data](DATA.md#optional-training-export), including new bursts and later label edits.
 2. Verify the photos and save the copy to persistent storage.
 3. Only then update the client's saved position in the change history (the change cursor).
 4. After confirming the export, the owner can release pinned items.

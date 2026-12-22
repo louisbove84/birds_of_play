@@ -5,7 +5,7 @@ The indoor camera will save **one set of JPEGs and one JSON record per burst**. 
 | Term | How to read it |
 | --- | --- |
 | **Saved event** | One completed photo burst, identified by `event_id` |
-| **Motion event** | A group of nearby motion hits in the optional [desktop replay](#timing-input) |
+| **Motion event** | A group of nearby motion hits in the optional [desktop replay](#optional-desktop-replay) |
 | **Visit** | Continuous feeder occupancy, inferred later from images |
 
 ## Proposed on-device record
@@ -73,9 +73,11 @@ The [tracking design](ARCHITECTURE.md#visit-track-and-bird-ids) adds identifiers
 - The example record has no frame timestamps. Measure elapsed time from timed observations when adding tracking. Leave gaps and durations unknown if the timestamps are missing.
 - Treat missing tracking IDs as unknown. Never substitute `event_id` for `visit_id` or count distinct tracks as unique birds.
 
-## Timing input
+## Optional desktop replay
 
-This optional replay works without a camera. Its input is a log of motion hits, separate from the `event.json` saved for a burst.
+The [replay tool](tools/replay.py) reads a log of motion hits and groups them into time intervals. It runs on a computer and has no role in triggering or saving camera bursts.
+
+### Timing input
 
 - Supply one JSON object per recording, covering **one device and one boot**.
 - Start a new recording after each reset.
@@ -86,6 +88,18 @@ This optional replay works without a camera. Its input is a log of motion hits, 
 | `hits_ms` | Times when frames passed the motion threshold | List of strictly increasing, nonnegative integers |
 | `confirm_ms` | Maximum gap between the first two hits | Positive integer |
 | `quiet_ms` | Time without another hit before an event closes | Positive integer |
+
+### How replay groups motion hits
+
+The next hit or the end of the input advances replay time. The confirmation and quiet windows apply only to this log.
+
+| State | Rule |
+| --- | --- |
+| First hit | Keep it as a candidate. |
+| Waiting for confirmation | A second hit at or before the confirmation deadline starts a motion interval at the first hit. A later hit replaces the candidate. |
+| Active interval | A hit before the quiet deadline extends the interval and resets that deadline. |
+| Quiet deadline reached | Close at the last hit. A hit at or after the deadline becomes a new candidate. |
+| End of input | Return confirmed intervals and discard any isolated hit. |
 
 ### Worked example
 
@@ -98,7 +112,7 @@ The [synthetic recording](tests/fixtures/activity.json) uses a **500 ms** confir
 - **6,500 ms** — the second event is confirmed.
 - **11,000 ms** — replay discards this isolated hit.
 
-The [grouping rules](ARCHITECTURE.md#event-management) yield **1,000–3,200 ms** and **6,200–6,500 ms**, including both endpoints. Replay returns only times, with no photos or species labels.
+**Replay output** — two motion intervals, **1,000–3,200 ms** and **6,200–6,500 ms**, including both endpoints. These times tell us nothing about how many bursts the camera saved.
 
 ## Later review and identification
 

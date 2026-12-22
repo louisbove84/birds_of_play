@@ -19,8 +19,8 @@ Choose checks that match the change.
 
 | Area | What to verify |
 | --- | --- |
-| Event grouping | Test an isolated hit and hits just before, at and after each [timing boundary](../../../ARCHITECTURE.md#event-management). A hit at the confirmation deadline qualifies. A hit at the quiet deadline starts a new candidate. |
-| Event storage | Check the [record format](../../../DATA.md#proposed-on-device-record), missing photos and an interrupted save. Earlier completed events must remain readable. |
+| Optional desktop replay | Test an isolated hit and hits just before, at and after each [timing boundary](../../../DATA.md#how-replay-groups-motion-hits). A hit at the confirmation deadline qualifies. A hit at the quiet deadline starts a new candidate. |
+| Burst storage | Check the [record format](../../../DATA.md#proposed-on-device-record), missing photos and an interrupted save. Earlier completed bursts must remain readable. |
 | Documentation | Check relative links, anchors and examples against the files or output they describe. |
 
 If a hardware check is blocked, complete the independent software checks and leave the hardware criterion open.
