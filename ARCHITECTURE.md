@@ -1,15 +1,21 @@
 # Birds of Play architecture
 
-The [indoor MVP](PLAN.md#indoor-mvp) ends at local storage. The desktop replay groups motion into events. The [occupancy tracker](#occupancy-tracker) is a proposal for linking those events into feeder visits. Camera behavior is still untested.
+The [indoor MVP](PLAN.md#indoor-mvp) saves photos and event records locally.
+
+- **Working today** — the desktop replay groups motion hits into events.
+- **First tracking milestone** — the [occupancy tracker](#occupancy-tracker) counts feeder visits from images. This part still needs implementation and camera testing.
 
 ```mermaid
 flowchart TD
     W["Timer or sensor wake"] --> C["Capture frame"]
     C --> D["Check feeder region"]
-    D --> G["Group activity"]
+    D --> G["Group motion hits"]
+    D --> O["Check feeder occupancy"]
+    O --> V["Count visits"]
+    V -.-> U["Later local review"]
     G --> B["Save burst and choose photo"]
     B --> S["Local event store"]
-    S -.-> U["Later local review"]
+    S -.-> U
     B -.-> M["Later species model"]
     M -.-> S
     U -.-> L["Owner corrections"]
@@ -67,7 +73,7 @@ Group hits independently of species predictions and human review.
 
 ## Occupancy tracker
 
-**Proposed first step** — count one visit from confirmed presence until the feeder is consistently empty. A second bird can arrive during the same visit.
+**One visit spans a continuous period of feeder occupancy.** A second bird joining the first keeps the same visit open.
 
 A motionless bird and an empty feeder can both produce zero motion hits. Check the image periodically while a visit is open. One approach is to compare the feeder crop with a known empty view.
 
@@ -93,7 +99,7 @@ flowchart TD
 
 ### Visit, track and bird IDs
 
-Start with occupancy alone. Add tracks when the camera can follow individual birds across frames. Identifying a returning bird is a separate, later capability.
+The [tracking sequence](PLAN.md#how-we-count-visits) starts with occupancy alone. Later, one visit can contain multiple tracks, each with its own first and last sighting.
 
 | ID | What it represents | Assignment rule |
 | --- | --- | --- |
@@ -101,17 +107,25 @@ Start with occupancy alone. Add tracks when the camera can follow individual bir
 | `track_id` | One continuous path within a visit | Record first and last sightings per track. Start a new track for another bird or after losing continuity. |
 | `bird_id` | An individual across visits | Leave unknown unless independent evidence links tracks to the same bird. Species alone is insufficient. |
 
-One visit can span several motion events. Each retains its own `event_id`. The [current JSON format](DATA.md#proposed-on-device-record) stays unchanged until the proposed IDs are implemented.
+One visit can span several motion events. Each event keeps its own `event_id`. The [replay example](DATA.md#events-and-visits) shows why motion alone cannot establish a visit count.
 
 ### Example with tracking enabled
 
-- **0 s** — the first bird lands. The camera confirms its presence and opens visit V1 and track T1.
-- **8 s** — the bird moves after sitting still. A new motion event can start within V1.
-- **12 s** — a second bird lands. Track T2 starts within V1.
-- **15 s** — the first bird leaves. T1 ends while T2 continues.
-- **20 s** — the second bird leaves. T2 ends. V1 closes once the empty feeder is confirmed.
+Two birds overlap at the feeder. These times illustrate the design.
 
-**Result** — one visit, two tracks, both bird identities unknown. A return after confirmed vacancy starts a new visit, even if the same bird comes back.
+```mermaid
+flowchart TD
+    Visit["Visit V1"] --> First["Track T1"]
+    Visit --> Second["Track T2"]
+    First --> A["First seen at 0 s"]
+    First --> B["Last seen at 15 s"]
+    Second --> C["First seen at 8 s"]
+    Second --> D["Last seen at 20 s"]
+```
+
+- **Occupancy alone** records one visit. When the first bird leaves at 15 s, the second is still present.
+- **With tracking**, V1 contains two tracks. Both bird identities remain unknown.
+- **After the last sighting**, V1 stays open until the camera confirms an empty feeder. A later arrival starts V2, even if the same bird returns.
 
 **Counting limits** — a brief departure between samples can merge visits. An obstruction can split one bird’s path into multiple tracks. Report visits and tracks separately from unique birds.
 

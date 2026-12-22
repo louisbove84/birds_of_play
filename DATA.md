@@ -25,6 +25,28 @@ The [synthetic recording](tests/fixtures/activity.json) uses a **500 ms** confir
 
 The [grouping rules](ARCHITECTURE.md#event-management) yield **1,000–3,200 ms** and **6,200–6,500 ms**, including both endpoints. Replay returns only times, with no photos or species labels.
 
+## Events and visits
+
+**Two motion events can belong to one feeder visit.** In the [worked example](#worked-example), the gap from 3,200 to 6,200 ms closes the first event. The hit log alone cannot tell us whether the feeder emptied.
+
+- If images show a bird stayed through the gap, both events belong to the same visit.
+- If images confirm an empty feeder followed by a new arrival, a new visit begins.
+- If only hit times are available, report the event count and leave the visit count unknown.
+
+### Tracking identifiers
+
+The [tracking design](ARCHITECTURE.md#visit-track-and-bird-ids) adds identifiers in stages. The version 1 event record below remains unchanged.
+
+| Identifier | What it links | Availability |
+| --- | --- | --- |
+| `event_id` | One motion event and its saved photos | Version 1 event record |
+| `visit_id` | Activity during one continuous period of occupancy | First tracking milestone |
+| `track_id` | Sightings along one bird’s path within a visit | Later tracking milestone |
+| `bird_id` | Tracks attributed to the same individual across visits | Future research, optional |
+
+- Keep `first_hit_ms` and `last_hit_ms` tied to motion. A track’s first and last sightings can differ from these times.
+- Treat missing tracking IDs as unknown. Never substitute `event_id` for `visit_id` or count distinct tracks as unique birds.
+
 ## Proposed on-device record
 
 - Write `events/<device_id>/<event_id>/event.json` alongside the JPEGs.
