@@ -1,28 +1,42 @@
 # Birds of Play
 
-A local-first wildlife camera for watching a backyard feeder through a window. The first question is whether a small USB-powered camera can consistently capture a useful photograph through the glass.
+A local-first camera for watching birds at a backyard feeder through a window.
 
-**Status** · Hardware evaluation is next. This repository contains the design, a desktop activity replay check and an earlier web demo. No camera firmware, species model or field results have shipped.
+**First milestone** — wake on a timer, take a short burst and save the JPEGs with one JSON record. Reopen them after a restart. Motion grouping and bird identification can wait.
 
 ## Start here
 
-1. Read the [roadmap](PLAN.md) and [camera design](ARCHITECTURE.md).
-2. Run the [window test](EVALUATION.md) before committing to a board or printing a case.
-3. Use [recorded observations](DATA.md) to check how bursts of motion become events.
+- **Project scope** — [Indoor MVP and later work](PLAN.md).
+- **Hardware** — [Window trial and results](https://github.com/louisbove84/birds_of_play/issues/7) for when the camera is available.
+- **Camera design** — [Follow a burst from wake to storage](ARCHITECTURE.md#1-image-capture).
+- **Saved data** — [Inspect a timer-triggered record](DATA.md#proposed-on-device-record).
 
 ## Try the activity example
 
-From the repository root, with Python 3.10 or later and no additional packages installed, run
+The existing desktop replay tests [optional motion grouping](DATA.md#worked-example) without a camera. It reads hit times and produces intervals. It does not take or save photos.
+
+Run these commands from the repository root with Python 3.10 or later. No extra packages are needed.
 
 ```sh
 python3 tools/replay.py tests/fixtures/activity.json
 python3 -m unittest discover -s tests -v
 ```
 
-The synthetic example produces **two activity events**. It exercises timing and grouping only. It cannot tell you how many birds visited or how well a camera sees through glass.
+Expect two events, **1,000–3,200 ms** and **6,200–6,500 ms**. This synthetic recording checks event timing only. Camera performance is untested.
 
-## Project boundaries
+## Contributing
 
-- The device should capture and store photographs without a subscription, internet access or a second computer.
-- The [legacy web demo](https://birds-of-play.vercel.app/) shows an earlier desktop experiment. Its sample figures are historical. The new camera will serve its own local interface.
-- The `archive/` tree preserves that history. Follow the current [contribution guidance](AGENTS.md) for new work. Use GitHub Issues for the backlog.
+Read the [project instructions](AGENTS.md). The [indoor MVP tracker](https://github.com/louisbove84/birds_of_play/issues/6) links the work and test results.
+
+### Hand off work to an agent
+
+Open the [task template](.github/ISSUE_TEMPLATE/agent-task.md) or use an existing PR. In Cursor or Codex, replace `N` with the issue or PR number and send one of these prompts.
+
+- **I’ll review and merge** — “Take PR #N in `agent-ready` mode. Use its branch, address the requested changes, run the checks and post a screenshot or short video. Leave it open for me.”
+- **The agent may finish** — “Take issue #N in `agent-finish` mode. Follow AGENTS.md. Post visual proof. Merge and verify closure only if the whole task qualifies. Otherwise tell me what needs my attention.”
+
+Either prompt works for an issue or a PR. A handoff without a mode defaults to human review. The [eligibility guide](AGENTS.md#who-needs-to-be-involved) explains when the owner stays involved.
+
+### Legacy demo
+
+The [legacy web demo](https://birds-of-play.vercel.app/) shows results from an earlier desktop experiment.

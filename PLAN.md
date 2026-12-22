@@ -1,51 +1,38 @@
-# Birds of Play overall plan
+# Birds of Play
 
-This document records product decisions and sequencing. [Architecture](ARCHITECTURE.md) describes how the camera should work. Each phase requires separate implementation and evidence. The roadmap alone does not authorize a rollout.
+Build a small, 3D-printed camera that lets a family follow visits to a backyard feeder. Start indoors with a fixed camera looking through a window in daylight.
 
-## Purpose
+## Indoor MVP
 
-Build an affordable, serviceable, 3D-printed wildlife camera that a family can use to follow activity at a backyard feeder. Start indoors, with a fixed camera looking through a window in daylight. Work toward a self-contained outdoor module for feeders and birdhouses.
+**Capture first.** Each timer wake starts a short photo burst. Saving the photos requires no motion or bird detection.
 
-The project is for engineering practice and personal use. Budget about 3–5 hours a week. Commercialization remains optional.
+1. **Save one burst.** Keep the JPEGs and one `event.json` together on microSD. Reopen the record and photos after a restart.
+2. **Check the view through glass.** Measure image quality, capture time, memory use and storage per burst. Review empty frames and missed arrivals.
+3. **Demonstrate offline capture.** Photograph a real feeder visit. Confirm that saving continues during a Wi-Fi outage.
 
-## Living product target
+- **Optional motion filtering.** Try frame comparisons or grouping only if measurements show a problem they could solve.
+- **Local control.** The owner controls the data. Capture and storage require no subscription, cloud service, external AI API or dedicated home server.
 
-A family member can open today's activity, inspect the best photo from a burst and find the previous event. Test the experience with the family, including children. Make uncertain results visible. Add species history once identification is measured. Live view depends on available power. Clip playback can wait.
+## How we count visits
 
-## Design principles
+Once capture works, add one capability at a time. Several bursts can show the same visit.
 
-- The owner controls the data. Core operation needs no subscription, external AI API, cloud service or dedicated home server.
-- Keep capture and storage on the camera. The development computer can replay recordings, evaluate changes and later train models.
-- Keep indoor hardware below $60, excluding development and manufacturing equipment. Record actual costs before selecting parts.
-- Prefer replaceable parts, low power and reliable unattended operation. Measure improvements before adding dependencies.
-- Keep the old Vercel demo separate. Leave archived code out of the new runtime.
-- Minimize wildlife disturbance. Do not modify an occupied nest for testing.
+1. **Bird presence.** Check the saved images for a bird, an empty feeder or an unclear view.
+2. **Occupancy.** Count one visit from confirmed presence until the feeder is confirmed empty. Keep the same visit open when a bird sits still or another bird joins it.
+3. **Individual tracks.** Follow each visible bird within that visit. Record when each track starts and ends.
+4. **Returning birds.** Optionally explore matching an individual across visits. Leave identity unknown when the evidence is insufficient.
 
-## Roadmap
+See the [occupancy tracker](ARCHITECTURE.md#occupancy-tracker) for the counting rules and a two-bird example.
 
-| Phase | Deliverable | Evidence required to advance |
-| --- | --- | --- |
-| 1. Repository reset | Active instructions, scoped tasks and honest CI | Replay checks run from a clean checkout. A broken check fails the job. |
-| 2. Camera feasibility | A through-window trial on a candidate board | Save sample images, costs, timing and memory readings. Record a keep, adjust or replace decision with reasons. Repeat if evidence is insufficient. |
-| 3. Activity capture | Group motion into events and save photo bursts locally | Replay a known sequence, observe a daylight run independently, compare misses and false triggers, and recover completed records after offline use and a restart. |
-| 4. Local review | Browse activity and open a photo on the local network | A family member can find an event and correct its label offline. Check access controls, full storage and capture during viewing. |
-| 5. Identification | Optional on-device species predictions | Evaluate held-out visits, unknown birds and non-bird examples. Report per-class errors, latency and memory before enabling predictions. |
-| 6. Outdoor operation | Weather protection and measured battery or solar operation | Record active and sleeping current, trigger misses, environmental limits and recovery during an outdoor trial. |
-| 7. Research | One experiment at a time | Compare against a baseline and explain what the family or wildlife observer gains. |
+## After the MVP works
 
-## Next five hours
+- **Repository cleanup.** Remove the entire `archive/` directory.
+- **Local review.** Let the family browse saved bursts, open the best photo and see visits once tracking is available. Saved video clips come later.
+- **Species identification.** Add predictions and let the owner correct them. When enabled, a development computer pulls new records and corrections daily for training.
+- **Outdoor camera.** Build a self-contained unit for feeders and birdhouses. Prefer a motion sensor to wake the solar-powered camera, with camera-based detection as the fallback.
 
-Run the [camera feasibility protocol](EVALUATION.md). The XIAO ESP32-S3 Sense is a candidate. Test the actual sensor and feeder distance before choosing a board. Skip the enclosure, model, database, dashboard, battery and solar work for this trial.
+## Project references
 
-## Open decisions
-
-- Which lens, mounting distance and board produce usable photographs within budget?
-- What activity thresholds and quiet interval work at this window? Set targets after recording a baseline.
-- Does local browsing justify an index such as SQLite? Measure on the selected hardware.
-- What wake source and viewing schedule fit the outdoor energy budget?
-
-## Longer term
-
-Explore individual identification, behavior, autonomous observation and nesting histories after the basics work. Assess licensing, assembly time, repair cost and support needs before considering sales. Use independently developed code and appropriately licensed data and models.
-
-[Agent instructions](AGENTS.md) cover contributions and review. [Event data](DATA.md) and [evaluation](EVALUATION.md) describe the two contracts used in testing. Record a hardware bill of materials when the board decision is supported by measurements.
+- [Indoor MVP tracker](https://github.com/louisbove84/birds_of_play/issues/6) — tasks and results
+- [Architecture](ARCHITECTURE.md) — how the camera works
+- [Activity data](DATA.md) — saved bursts and optional motion replay

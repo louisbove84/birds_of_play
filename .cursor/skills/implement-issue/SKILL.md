@@ -1,35 +1,42 @@
 ---
 name: implement-issue
-description: Implement one GitHub issue for Birds of Play and open a single pull request. Use when an issue is labeled agent-ready, when asked to implement an issue, or when starting feature work from a scoped task.
+description: Take a Birds of Play issue or existing PR through implementation, visual proof and the approved handoff. Use for a direct request to change or finish one item.
 ---
 
-# Implement issue
+# Implement an issue or continue a PR
 
-Turn one ready GitHub issue into one pull request.
+## Before editing
 
-## Before coding
+1. Read the [owner's handoff](../../../AGENTS.md#delegate-an-issue-or-pr), the item and its discussion. Record the mode, scope and planned proof. If the request covers a tracker or needs a decision, use [scope-issue](../scope-issue/SKILL.md) to isolate the next task.
+2. Match each acceptance criterion to a check. If the goal, allowed paths or verification steps are unclear, report the gap and pause the affected work.
+3. For an issue, look for a matching open PR before branching from `main`. For an existing PR, read the full diff, checks and review threads. Continue on its branch and preserve the author's work.
 
-1. Read `AGENTS.md`, `PLAN.md`, and `ARCHITECTURE.md`.
-2. Read the issue body. If goal, done condition, or verify command is missing, comment on the issue, add `needs-human` if you can, and stop.
-3. Confirm the issue is labeled `agent-ready`, unless a human asked in chat to implement it.
-4. Check that the work fits one pull request. If it does not, stop and say how to split it.
+## Build and test
 
-## Implementation
+Make the smallest change that satisfies the criteria. Add or update tests for changed behavior. For a bug, reproduce the failure first when possible and rerun the same case after the fix.
 
-1. Create a branch from the latest `main`.
-2. Change only the allowed paths.
-3. Leave `archive/` and the root Vercel deployment files untouched unless the issue allows it.
-4. Add or update tests when behavior changes.
-5. Run the issue's verify command and any local check that proves the done condition.
-6. Commit with a conventional subject of 50 characters or fewer.
+Choose checks that match the change.
 
-## Pull request
+| Area | What to verify |
+| --- | --- |
+| Optional desktop replay | Test an isolated hit and hits just before, at and after each [timing boundary](../../../DATA.md#how-replay-groups-motion-hits). A hit at the confirmation deadline qualifies. A hit at the quiet deadline starts a new candidate. |
+| Burst storage | Check the [record format](../../../DATA.md#proposed-on-device-record), missing photos and an interrupted save. Earlier completed bursts must remain readable. |
+| Documentation | Check relative links, anchors and examples against the files or output they describe. |
 
-Open one pull request against `main` that includes:
+If a hardware check is blocked, complete the independent software checks and leave the hardware criterion open.
 
-- The issue number
-- What changed
-- The verify command and result
-- Anything left out of scope
+## Deliver the change
 
-Do not merge. If CI fails after the pull request opens, switch to the `fix-ci` skill and stay on the same branch.
+- Review the diff against the criteria. Use a conventional commit subject of 50 characters or fewer.
+- Push the branch and open or update the PR against `main` using the [PR template](../../../.github/PULL_REQUEST_TEMPLATE.md). Map each criterion to its result and flag remaining work.
+- Route a failed check to [fix-ci](../fix-ci/SKILL.md). Use [address-review](../address-review/SKILL.md) for reviewer feedback.
+- [Post visual proof](../../../AGENTS.md#show-the-result) for the final revision. Use a GitHub attachment or a direct link to the viewable media.
+- Apply [finish or hand back](../../../AGENTS.md#finish-or-hand-back). Require the tested head at merge time. With GitHub CLI, use `--match-head-commit "$TESTED_SHA"`. If a guarded merge is unavailable, leave the PR open.
+
+### Attach evidence with GitHub CLI
+
+If `gh pr comment --help` lists `--attach`, set `PR` to the PR number and `REPORT` and `MEDIA` to the local file paths. Inspect the report and media for private data before posting.
+
+```sh
+gh pr comment "$PR" --body-file "$REPORT" --attach "$MEDIA"
+```

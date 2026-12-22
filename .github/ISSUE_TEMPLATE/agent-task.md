@@ -1,6 +1,6 @@
 ---
 name: Agent task
-about: One scoped change an agent can implement in a single pull request
+about: One scoped change or a reproducible result an agent can verify
 title: ""
 labels: []
 assignees: []
@@ -8,23 +8,35 @@ assignees: []
 
 ## Goal
 
-<!-- Name the phase in PLAN.md and the user-visible outcome. -->
+<!-- Describe one outcome. Identify a parent tracker or existing PR if applicable. -->
+
+## Handoff
+
+<!-- Record the owner's direct Cursor or Codex handoff. This form does not launch an agent or authorize a merge. -->
+
+- **Mode** — `agent-ready` (default) or `agent-finish` with owner opt-in for this item
+- **Deliverable** — new PR, existing PR number or standalone report
+- **Owner input needed** — decisions, hardware, access or none
 
 ## Done when
 
-<!-- Give a checkable result, such as two events at the expected times for a known recording. -->
+<!-- Give an observable result for each criterion. Separate any parent or hardware work that must remain open. -->
 
 ## Allowed paths
 
-<!-- Name the files or directories this task needs. -->
+<!-- Name files or directories. Use "none" for a report with no repository changes. -->
 
 ## Out of scope
 
 <!-- State exclusions, especially archive/, deployment, hardware and training. -->
 
-## Verify
+## Checks and visual proof
 
-<!-- Supply a command and expected output, or a physical procedure with the observations to record. Identify hardware-only checks. -->
+- **Input and command** —
+- **Expected result** —
+- **Image or short video to post** —
+
+<!-- For example, capture the synthetic replay showing both event intervals. Keep private recordings out of public uploads. -->
 
 ## Notes
 

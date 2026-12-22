@@ -1,25 +1,22 @@
 ---
 name: address-review
-description: Address review comments on a Birds of Play pull request. Use when a review requests changes, when inline comments arrive, or when asked to respond to PR feedback.
+description: Respond to existing Birds of Play pull request feedback. Use for reviewer questions, requested revisions or unresolved inline comments.
 ---
 
-# Address review
+# Address review feedback
 
-Stay on the existing pull request and resolve feedback that is in scope.
+Read each unresolved thread against the latest diff. Check whether a later commit already addressed it.
 
-## Steps
+| Feedback | Response |
+| --- | --- |
+| Question | Answer with a file, test result or design decision. Leave the code alone unless the question reveals a defect. |
+| In-scope defect | Reproduce the problem when possible, fix it and run the relevant check. |
+| Already fixed | Point to the commit and the result that confirms the fix. |
+| New scope | Explain what additional work it would require. Leave the decision with the owner. |
+| Conflicting requests | Quote the conflicting requirements and ask the reviewer which applies. Pause only the disputed change. |
 
-1. Read `AGENTS.md`, `PLAN.md`, `ARCHITECTURE.md`, the pull request, and every unresolved review comment.
-2. Separate comments into: must fix, question, and out of scope.
-3. Fix must-fix comments on the same branch.
-4. Answer questions in the review thread with the relevant file or result.
-5. If a comment asks for out-of-scope work, say so and leave the thread for a human.
-6. Push fixes and re-run the verify command.
-7. Reply on each thread you addressed.
+Group related fixes into one update. Push the fixes and check the revised PR. Never dismiss a failing check to satisfy a comment.
 
-## Rules
+Reply once per addressed thread with the answer or change, the evidence and anything still pending. Leave unresolved decisions open.
 
-- Do not dismiss a failing check to satisfy a comment.
-- Do not expand the pull request into a new feature.
-- Do not merge.
-- If two comments conflict, stop and ask the human reviewer.
+After a revision, refresh the [visual proof](../../../AGENTS.md#show-the-result) and [recheck the handoff](../../../AGENTS.md#finish-or-hand-back). Resolving a thread does not authorize merging.
