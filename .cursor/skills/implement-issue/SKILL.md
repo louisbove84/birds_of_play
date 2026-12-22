@@ -1,15 +1,15 @@
 ---
 name: implement-issue
-description: Implement a scoped Birds of Play code or documentation change and prepare its pull request. Use for a ready implementation task or a direct request to make a specific change.
+description: Take a Birds of Play issue or existing PR through implementation, visual proof and the approved handoff. Use for a direct request to change or finish one item.
 ---
 
-# Implement an issue
+# Implement an issue or continue a PR
 
 ## Before editing
 
-1. Identify the requested behavior, allowed paths and how to verify success. If the request covers a whole tracker or still needs a product decision, use [scope-issue](../scope-issue/SKILL.md) to isolate the next task.
-2. Match each acceptance criterion to a check. If the goal, completion criteria or verification procedure are missing, report the gap and pause the affected work.
-3. Find the existing implementation and tests. Check for an open PR for this task. Create a branch from the latest `main` only for new work.
+1. Read the [owner's handoff](../../../AGENTS.md#delegate-an-issue-or-pr), the item and its discussion. Record the mode, scope and planned proof. If the request covers a tracker or needs a decision, use [scope-issue](../scope-issue/SKILL.md) to isolate the next task.
+2. Match each acceptance criterion to a check. If the goal, allowed paths or verification steps are unclear, report the gap and pause the affected work.
+3. For an issue, look for a matching open PR before branching from `main`. For an existing PR, read the full diff, checks and review threads. Continue on its branch and preserve the author's work.
 
 ## Build and test
 
@@ -28,5 +28,15 @@ If a hardware check is blocked, complete the independent software checks and lea
 ## Deliver the change
 
 - Review the diff against the criteria. Use a conventional commit subject of 50 characters or fewer.
-- Push the branch and open or update the PR against `main` using the [PR template](../../../.github/PULL_REQUEST_TEMPLATE.md). Link the issue or summarize the direct request. Map each criterion to its result and flag remaining work.
+- Push the branch and open or update the PR against `main` using the [PR template](../../../.github/PULL_REQUEST_TEMPLATE.md). Map each criterion to its result and flag remaining work.
 - Route a failed check to [fix-ci](../fix-ci/SKILL.md). Use [address-review](../address-review/SKILL.md) for reviewer feedback.
+- [Post visual proof](../../../AGENTS.md#show-the-result) for the final revision. Use a GitHub attachment or a direct link to the viewable media.
+- Apply [finish or hand back](../../../AGENTS.md#finish-or-hand-back). Require the tested head at merge time. With GitHub CLI, use `--match-head-commit "$TESTED_SHA"`. If a guarded merge is unavailable, leave the PR open.
+
+### Attach evidence with GitHub CLI
+
+If `gh pr comment --help` lists `--attach`, set `PR` to the PR number and `REPORT` and `MEDIA` to the local file paths. Inspect the report and media for private data before posting.
+
+```sh
+gh pr comment "$PR" --body-file "$REPORT" --attach "$MEDIA"
+```

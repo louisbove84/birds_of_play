@@ -11,6 +11,8 @@ description: Compare Birds of Play revisions on the same replay input or camera 
 
 Keep the inputs, thresholds and checks fixed unless one is the variable under test. Never adjust them just to make a comparison pass.
 
+For a standalone report, [post a screenshot or plot](../../../AGENTS.md#show-the-result) of the actual results on the issue. Follow the [closure rules](../../../AGENTS.md#finish-or-hand-back). Hardware trials stay with the owner.
+
 ## Pick the evidence
 
 - **Synthetic hits** — run the [replay commands](../../../README.md#try-the-activity-example) on the same hit log. Compare exact first and last hit times with the [worked example](../../../DATA.md#worked-example) when using the supplied fixture.

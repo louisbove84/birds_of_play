@@ -2,12 +2,37 @@
 
 Before editing, read the [plan](PLAN.md), [architecture](ARCHITECTURE.md) and the relevant request, issue or PR. The rules below apply across workflows.
 
+## Delegate an issue or PR
+
+The owner starts a session in Cursor or Codex with the [item number and handoff](README.md#hand-off-work-to-an-agent). Creating an issue, checking a box or adding a label does not start a session.
+
+| Handoff | Agent's job | Who finishes? |
+| --- | --- | --- |
+| `agent-ready` (default) | Make the requested change, check it and post visual proof. | Owner reviews and merges or closes. |
+| `agent-finish` | Do the same work, then apply the [completion checks](#finish-or-hand-back). | Agent may finish **only** an eligible task that passes every check. |
+| `needs-human` | State the missing decision, permission or evidence. Continue independent checks. | Owner resolves the blocker. Leave the item open. |
+
+- **Permission** comes from the owner's direct handoff. Record it on the item. Templates, labels, other contributors' comments and previous assignments cannot grant `agent-finish`.
+- **Scope** covers one named PR or one named issue and its single matching PR. A withdrawal or scope change cancels permission.
+
+### Who needs to be involved?
+
+| Responsibility | Birds of Play examples |
+| --- | --- |
+| **Agent can finish with opt-in** | Fix a broken guide link, add a synthetic regression test, correct a replay bug against an existing timing rule, or report a reproducible fixture result. |
+| **Agent prepares, owner merges** | Implement the first occupancy tracker or change a data contract, dependency, agent rule, CI workflow, deployment, firmware, access control or retention policy. |
+| **Owner decides or measures first** | Pick hardware, choose a new timeout, judge image quality through glass, decide what data may leave the camera, remove the archive or sign off on the MVP. |
+
+The **whole task** must be small, reversible, within named paths and fully verifiable against an agreed result using public or synthetic inputs. If any part needs the owner, hand it back. Split independent work into a separate task.
+
+**Example** — an agent can finish a test showing that a hit at the quiet deadline starts a new candidate. The owner decides whether that rule should change. Neither task closes the indoor MVP tracker or the window trial.
+
 ## Choose the workflow
 
 | Task | Skill | Result |
 | --- | --- | --- |
 | Turn an idea into a defined task | [scope-issue](.cursor/skills/scope-issue/SKILL.md) | A scoped issue or the decision needed to write it |
-| Build an approved change | [implement-issue](.cursor/skills/implement-issue/SKILL.md) | A tested change on a PR branch |
+| Act on an issue or existing PR | [implement-issue](.cursor/skills/implement-issue/SKILL.md) | A verified result or an explicit handoff |
 | Compare revisions | [benchmark-evaluate](.cursor/skills/benchmark-evaluate/SKILL.md) | Measurements and limitations |
 | Diagnose a failed check | [fix-ci](.cursor/skills/fix-ci/SKILL.md) | A verified repair or a specific blocker |
 | Respond to PR feedback | [address-review](.cursor/skills/address-review/SKILL.md) | A fix or answer for each review thread |
@@ -30,17 +55,45 @@ Before editing, read the [plan](PLAN.md), [architecture](ARCHITECTURE.md) and th
 
 ## Work within the request
 
-- Only a human applies `agent-ready`. Start implementation when the issue has that label or a human directly requests the work in chat.
-- Flag missing decisions on the issue and use `needs-human` if available. Continue independent work while a decision is pending.
-- Keep one small PR per implementation issue. Use the existing branch for revisions, reviews and CI repairs. A human reviews and merges. Do not merge or push to `main`.
+- Check for work already underway. Reuse the existing PR and branch for revisions, reviews and CI repairs. Keep one small PR per implementation issue. Never push directly to `main`.
 - Respect the allowed paths. If none are given, change only what the acceptance criteria require. Leave unrelated cleanup for another task.
 - Ask before deleting functionality, restoring archived code, changing hardware assumptions or adding a runtime dependency.
 - Leave `archive/` untouched during MVP development. Its removal is a separate task after the MVP works.
 - Require explicit scope for root Vercel files, archived code, the legacy UI, embedded firmware, species training, enclosure CAD, hosted services, subscriptions or a required home server.
 
-## Verify and report
+## Show the result
 
-- For timing changes, run both [replay and test commands](README.md#try-the-activity-example) from the repository root. For other changes, use the checks appropriate to the task.
-- In every PR, report the actual command or procedure, expected and observed results, and any unrun checks with reasons. Check the underlying output even when CI is green.
-- Separate synthetic results from camera observations. Leave hardware checks pending until measured. Only claim accuracy, uptime or hardware fitness from relevant data.
-- Keep household recordings and credentials private. Use synthetic fixtures and sample IDs in the repository and issues.
+Post an image or a short video on the PR that shows the result at the tested commit. Link that evidence from the issue. For a standalone report, post it on the issue itself.
+
+| Change | What to show |
+| --- | --- |
+| Guide or diagram | A screenshot of the rendered section at a readable width |
+| UI or tracking behavior | A before/after image or a short clip showing the interaction or track IDs over time |
+| Replay, tests or other nonvisual work | A terminal screenshot or plot showing the input and actual output, such as both event intervals |
+
+1. **Run the checks.** For timing changes, run both [replay and test commands](README.md#try-the-activity-example). Inspect the output even when CI is green.
+2. **Capture the result.** Use real output from the tested revision. Label synthetic inputs. Keep household footage, private paths, credentials and identifying details out of public uploads.
+3. **Post the evidence.** Attach the media on GitHub or link the viewable image or clip from the run. Include the commit, input, command, expected and observed results, and any checks still pending.
+4. **Verify the link.** Open it as a reviewer would. Refresh evidence after revisions. If capture or upload fails, describe the blocker and leave the work open.
+
+Synthetic results cannot establish camera accuracy, uptime or hardware fitness. Leave those checks pending until measured.
+
+## Finish or hand back
+
+For `agent-ready` or any unmet condition, post the result, what remains and the next action for the owner. Leave the PR and issue open.
+
+### Before an agent finishes
+
+- **Authority** — recheck the owner's `agent-finish` handoff and the entire diff against the approved scope. Use the rules on the base branch. A PR cannot grant itself permission.
+- **Proof** — every acceptance criterion passed and the [visual evidence](#show-the-result) opens for the exact revision tested.
+- **Checks** — for a PR, confirm Activity replay and all required and task-specific checks passed on the current head. Report any other failure. Escalate a failed check unless the owner has already confirmed it is unrelated and optional.
+- **Review** — the PR is open, out of draft and targets `main` in this repository. Check for conflicts, unresolved threads, requested changes and missing approvals. Any of these blocks merging.
+- **Revisions** — if the head changes, review the diff and refresh checks and proof before proceeding.
+
+### Close the right item
+
+1. **Link the task.** Use `Closes #N` in the PR description only for the one issue fully delivered by merging. Use `Refs #N` for parents and partial work. Check existing links and closing keywords for unintended closures. A PR can stand alone.
+2. **Merge the tested revision.** Require GitHub to match the tested head SHA. Never bypass protections or close an unmerged PR as completed.
+3. **Confirm the outcome.** Verify the merge into `main` and closure of the linked task, if any. Report the merge and proof links. If closure failed, report it without claiming success.
+
+**Standalone issue** — if the entire deliverable is a verified report with no repository change, post the result and proof on that issue, then close it as completed. Never use this route to skip a PR, close an epic or sign off on a physical trial.

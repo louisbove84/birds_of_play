@@ -18,3 +18,5 @@ Read each unresolved thread against the latest diff. Check whether a later commi
 Group related fixes into one update. Push the fixes and check the revised PR. Never dismiss a failing check to satisfy a comment.
 
 Reply once per addressed thread with the answer or change, the evidence and anything still pending. Leave unresolved decisions open.
+
+After a revision, refresh the [visual proof](../../../AGENTS.md#show-the-result) and [recheck the handoff](../../../AGENTS.md#finish-or-hand-back). Resolving a thread does not authorize merging.

@@ -26,6 +26,7 @@ A tracker can contain both experiments and implementation tasks. Split work at i
 
 ## Hand off the issue
 
+- Recommend [who should finish](../../../AGENTS.md#who-needs-to-be-involved) and give the reason. Only the owner can opt in to agent completion. A recommendation does not grant permission.
 - Link the parent and dependencies when applicable. State the blocker and what would unblock it.
-- For implementation, fill the linked template. Pair each acceptance criterion with an input, an observable result and a verification step. Name allowed paths and exclusions.
+- For implementation, fill the linked template. Pair each acceptance criterion with an input, an observable result and a verification step. Name allowed paths, exclusions and the screenshot or clip that will demonstrate success.
 - For an experiment, specify what to record, including failures. A camera trial can finish with evidence in the issue and no code changes. Keep it open if evidence is incomplete.
