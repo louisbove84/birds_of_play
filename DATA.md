@@ -119,8 +119,22 @@ The [synthetic recording](tests/fixtures/activity.json) uses a **500 ms** confir
 Keep [presence inference](ARCHITECTURE.md#3-bird-presence) and [species review](ARCHITECTURE.md#species-identification) separate. Both happen after capture and leave the version 1 burst record unchanged.
 
 - **Source** — identify the device, event and photo filename. If a frame contains several birds, identify the crop for each prediction or leave the species unresolved.
-- **Prediction** — record the task, active or candidate version, crop and preprocessing settings, raw score, decision rule, result and reason for review. Keep outputs from different versions separate so the same photo can be scored again.
+- **Prediction** — record the task, model role and version, crop and preprocessing settings, raw score, decision rule, result and reason for review. Keep outputs from different versions separate so the same photo can be scored again.
 - **Owner review** — record each confirmation, correction or withdrawal as a revision. Use the latest decision in the next dataset. Keep the original prediction for comparison.
+
+### Teacher predictions
+
+Store [desktop suggestions](ARCHITECTURE.md#desktop-teachers-and-student-models) on the development computer. Link each suggestion to the source image and keep it separate from the owner's decision. Leave the camera's original record intact.
+
+| Stage | What to keep |
+| --- | --- |
+| Detection | RT-DETR revision, feeder region, original image coordinates for each box, scores and filter settings. Distinguish zero boxes from a failed run. |
+| Correction | Link each accepted, removed or redrawn box to the original suggestion. Give a manually added box its own crop ID. |
+| Species | Crop ID, BioCLIP 2 revision, exact species list, prompt and scores. Allow corrections outside the top three or an unknown result. |
+| Training | Label source, review revision and whether the student used teacher scores for this example. |
+
+- **For [distillation](ARCHITECTURE.md#when-to-try-knowledge-distillation)**, keep the full score vector, class order, temperature and loss weights. Skip the teacher signal if the correct species is missing from the list or the classes cannot be aligned.
+- **For the noncommercial comparison**, keep BirdClass-NA results separate. Exclude its weights, labels and scores from student training and deployment. Compare both classifiers on the same crops, with species names aligned. Record which species each model can cover.
 
 ### Presence labels
 
@@ -131,7 +145,7 @@ Keep [presence inference](ARCHITECTURE.md#3-bird-presence) and [species review](
 | Clear view with no bird, including a squirrel alone | Negative | Exclude. |
 | Glare or obstruction prevents a decision | Keep for uncertainty checks. | Exclude. |
 
-Record a missing frame as a capture failure. Keep missing files and unreviewed predictions out of the human-labeled set.
+Record a missing frame as a capture failure. A detector returning zero boxes cannot establish an empty feeder. Keep missing files and unreviewed predictions out of the human-labeled set.
 
 ### Species labels
 
@@ -157,7 +171,7 @@ The same read-only export supports presence learning first and species learning 
 
 - Keep each burst, its crops and adjacent bursts together. Once visits are available, keep the entire visit in one split. Remove near-duplicates across splits.
 - Mix earlier and recent conditions in training so new observations do not crowd out prior examples. Keep a separate validation split for choosing decision thresholds.
-- Compare versions on the same human-reviewed recordings from held-out days and, when available, other sites. Include recent conditions and older cases such as backlit birds. Keep this release set separate from the error samples selected for training.
+- Compare versions on the same recordings from held-out days and, when available, other sites. Label evaluation examples before revealing model suggestions. Include recent conditions and older cases such as backlit birds. Keep this release set separate from the error samples selected for training.
 - Refresh the release set as new days are reviewed. Reserve a separate final test set for independent evaluation. Keep the final test set out of spot checks, threshold selection and training.
 - For each training run, record the examples, label sources and review revisions used. Count a corrected photo once under its updated label.
 - Keep raw household images, pairing information and device logs outside Git. Use synthetic fixtures for review.

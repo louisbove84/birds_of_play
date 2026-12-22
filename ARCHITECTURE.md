@@ -6,7 +6,7 @@
 - **Build first** — save a burst and reopen it after a restart. See the [indoor MVP](PLAN.md#indoor-mvp).
 - **Add later** — run the active presence model on saved frames, count visits and use reviewed mistakes to train the next version.
 
-**Solid arrows** show the indoor MVP. **Dotted arrows** show later capabilities. Follow the loop from **5** back to **3** to see how the owner approves a better presence model. [Species identification](#species-identification) has a separate review flow.
+**Solid arrows** show the indoor MVP. **Dotted arrows** show later capabilities. The loop from **5** to **3** improves bird presence. See [desktop teachers and student models](#desktop-teachers-and-student-models) for the separate species path.
 
 ```mermaid
 flowchart TD
@@ -25,12 +25,14 @@ flowchart TD
         V -.-> T["Bird tracker"]
     end
     subgraph review["5. Review and learning"]
-        R["Review and label"] -.-> C["Train candidate"]
+        H["RT-DETR on desktop"] -.-> R["Review and label"]
+        R -.-> C["Train presence student"]
         C -.-> E["Compare models"]
         E -.->|Checks pass| G["Owner approval"]
     end
     B --> J
     S -.-> D
+    S -.-> H
     P -.-> O
     P -.-> R
     G -.->|Replace model| A
@@ -190,11 +192,40 @@ flowchart TD
 
 ## 5. Review and learning
 
-**Continual learning starts with bird presence.** The camera keeps capturing while the development computer learns from batches of reviewed examples. A score helps classify one photo. A comparison across many photos helps the owner decide whether to replace the model.
+**Continual learning starts with saved photos.** The development computer can suggest labels before the camera has a model. Once a presence model is active, compare its decisions with those suggestions to find mistakes. Capture never waits for the computer.
+
+### Desktop teachers and student models
+
+A **teacher** suggests labels on the development computer. A **student** is a smaller model we train for one task. Start with human-confirmed labels. Try a small MobileNet for each task and measure what fits on the camera.
+
+| Desktop model | Role | Weight license |
+| --- | --- | --- |
+| [RT-DETR R18](https://huggingface.co/PekingU/rtdetr_r18vd) | Propose bird boxes on the full frame. Check which birds are inside the feeder region. | Apache 2.0 |
+| [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) | Rank a local list of possible species for each bird crop. Show the top three for review. | MIT |
+| [BirdClass-NA](https://huggingface.co/houlette/birdclass-na) | Compare predictions on the same crops in a separate noncommercial benchmark. | CC BY-NC 4.0 |
+
+During review, the owner can add a missed box, remove a false detection or leave a species unknown.
+
+```mermaid
+flowchart TD
+    F["Saved frame"] --> D["RT-DETR R18"]
+    D --> R["Review boxes and misses"]
+    R -->|Bird or no bird| P["Presence student"]
+    R -->|One crop per bird| B["BioCLIP 2"]
+    B --> S["Review top three"]
+    S -->|Confirmed or corrected| C["Species student"]
+    S -->|Unsure| U["Species unknown"]
+```
+
+- **Presence student** — train on the full feeder region, including clear negatives. A missing box leaves presence unresolved until review. Sample frames even when the detector finds nothing.
+- **Species student** — train on individual bird crops. If two birds share a frame, the owner can identify one and leave the other unknown. The tracker still sees one occupied feeder.
+- **Release separately** — each student goes through [model promotion](#model-promotion) for its own task. Only the active presence model feeds the occupancy tracker. Desktop suggestions never change a visit or install a model.
+
+**Example** — RT-DETR misses a backlit bird. The owner marks the frame present and draws a box. If the markings are too dark to identify, the frame still teaches presence and the crop stays out of species training. See [teacher predictions and corrections](DATA.md#teacher-predictions).
 
 ### From mistakes to a candidate
 
-1. **Find misses and false alarms.** Review uncertain frames and sample both confident detections and predicted empties at random. This catches errors such as a backlit bird classified as an empty feeder.
+1. **Find misses and false alarms.** Prioritize uncertain frames and disagreements about the feeder region. Randomly sample confident detections and predicted empties to catch mistakes both models share.
 2. **Build a versioned dataset.** Start with [owner-confirmed presence labels](DATA.md#presence-labels), including clear negatives. Mix old and new conditions. Keep each visit in one split.
 3. **Train a candidate.** When new labels cover a recurring mistake or a new condition, train a candidate on the development computer. Tune its thresholds on validation data. Freeze the model, preprocessing and thresholds together.
 4. **Compare versions.** Replay the same [held-out sequences](DATA.md#how-to-split-and-protect-the-data) through both versions. Keep the occupancy rules fixed. Count visits missed between bursts separately from birds missed in saved frames.
@@ -274,7 +305,13 @@ Species predictions and corrections never decide when a visit starts or ends.
 2. **Spot-check the candidates.** Randomly sample across predicted species, lighting and model versions. Measure how often the owner agrees at each score range before choosing a confidence threshold. Keep unproven groups out of training.
 3. **Test the added photos.** Train a second model with the same human labels plus eligible model-labeled candidates. Keep other training settings fixed. Compare both models on the same [held-out visits](DATA.md#how-to-split-and-protect-the-data). Check which species improve or regress before adopting a change.
 
-See [label history and corrections](DATA.md#later-review-and-identification) for how a later owner decision replaces a candidate.
+### When to try knowledge distillation
+
+Test whether the species student benefits from the teacher's full ranking. For example, BioCLIP 2 might favor a house finch while also giving a purple finch a high score.
+
+1. **Use the same reviewed crops.** Keep the student architecture, human labels, training settings and data splits fixed. Align the species lists and [record the teacher scores](DATA.md#teacher-predictions).
+2. **Change one thing.** Train one student with human labels alone. Add BioCLIP 2's score distribution as a second training signal for the other. Keep the experiment with extra model-labeled photos separate.
+3. **Check the gain.** Compare both students on the same human-labeled visits held out of training. Inspect errors by species. The better student still needs to pass the release checks and receive owner approval.
 
 ### Serve and power
 
