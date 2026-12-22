@@ -19,6 +19,15 @@ Before editing, read the [plan](PLAN.md), [architecture](ARCHITECTURE.md) and th
 - Keep task checklists, estimates, experiments and unresolved choices in GitHub Issues. Never turn a suggestion, cost estimate or fixture value into a requirement without owner approval.
 - Update the relevant document when an approved decision changes. Keep shared instructions here and procedures in `.cursor/skills/`. Avoid extra planning files for ordinary changes.
 
+## Writing readable Markdown
+
+- Start with what the reader needs to know. Distinguish what works today from planned features and illustrative examples.
+- Group related details under short, descriptive headings. In a long guide, name the major parts first and put each component under the part it belongs to.
+- Use bullets for related points, numbered steps for actions in order and small tables for comparisons. Bold the few words that help a reader scan each item.
+- In an architecture overview, group components in named Mermaid subgraphs. Match those names to the section headings so readers can jump from the diagram to the details.
+- Keep labels short and check the layout at phone width. Move state transitions, examples and other detailed flows into their own sections when they crowd the overview.
+- After reorganizing a guide, check that links from other files still land on the intended headings.
+
 ## Work within the request
 
 - Only a human applies `agent-ready`. Start implementation when the issue has that label or a human directly requests the work in chat.
