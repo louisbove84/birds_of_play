@@ -60,7 +60,7 @@ The same distinction applies to motion replay. In the [worked example](#worked-e
 
 ### Tracking identifiers
 
-The [tracking design](ARCHITECTURE.md#visit-track-and-bird-ids) adds identifiers in stages. The proposed version 1 record has no tracking fields.
+The [tracking design](ARCHITECTURE.md#user-content-visit-track-and-bird-ids) adds identifiers in stages. The proposed version 1 record has no tracking fields.
 
 | Identifier | What it links | Availability |
 | --- | --- | --- |
@@ -116,7 +116,7 @@ The [synthetic recording](tests/fixtures/activity.json) uses a **500 ms** confir
 
 ## Later review and identification
 
-Keep [presence inference](ARCHITECTURE.md#3-bird-presence) and [species review](ARCHITECTURE.md#species-identification) separate. Both happen after capture and leave the version 1 burst record unchanged.
+Keep [presence inference](ARCHITECTURE.md#user-content-open-part-3) and [species review](ARCHITECTURE.md#user-content-species-identification) separate. Both happen after capture and leave the version 1 burst record unchanged.
 
 - **Source** — identify the device, event and photo filename. If a frame contains several birds, identify the crop for each prediction or leave the species unresolved.
 - **Prediction** — record the task, model role and version, crop and preprocessing settings, raw score, decision rule, result and reason for review. Keep outputs from different versions separate so the same photo can be scored again.
@@ -124,7 +124,7 @@ Keep [presence inference](ARCHITECTURE.md#3-bird-presence) and [species review](
 
 ### Teacher predictions
 
-Store [desktop suggestions](ARCHITECTURE.md#desktop-teachers-and-student-models) on the development computer. Link each suggestion to the source image and keep it separate from the owner's decision. Leave the camera's original record intact.
+Store [desktop suggestions](ARCHITECTURE.md#user-content-desktop-teachers-and-student-models) on the development computer. Link each suggestion to the source image and keep it separate from the owner's decision. Leave the camera's original record intact.
 
 | Stage | What to keep |
 | --- | --- |
@@ -133,7 +133,7 @@ Store [desktop suggestions](ARCHITECTURE.md#desktop-teachers-and-student-models)
 | Species | Crop ID, BioCLIP 2 revision, exact species list, prompt and scores. Allow corrections outside the top three or an unknown result. |
 | Training | Label source, review revision and whether the student used teacher scores for this example. |
 
-- **For [distillation](ARCHITECTURE.md#when-to-try-knowledge-distillation)**, keep the full score vector, class order, temperature and loss weights. Skip the teacher signal if the correct species is missing from the list or the classes cannot be aligned.
+- **For [distillation](ARCHITECTURE.md#user-content-when-to-try-knowledge-distillation)**, keep the full score vector, class order, temperature and loss weights. Skip the teacher signal if the correct species is missing from the list or the classes cannot be aligned.
 - **For the noncommercial comparison**, keep BirdClass-NA results separate. Exclude its weights, labels and scores from student training and deployment. Compare both classifiers on the same crops, with species names aligned. Record which species each model can cover.
 
 ### Presence labels
@@ -178,7 +178,7 @@ The same read-only export supports presence learning first and species learning 
 
 ## Model release record
 
-For each [promotion decision](ARCHITECTURE.md#model-promotion), keep enough evidence to reproduce the comparison and restore the previous version. Store this history alongside the training runs, outside the camera's burst records.
+For each [promotion decision](ARCHITECTURE.md#user-content-model-promotion), keep enough evidence to reproduce the comparison and restore the previous version. Store this history alongside the training runs, outside the camera's burst records.
 
 | Record | What to keep |
 | --- | --- |

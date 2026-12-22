@@ -4,31 +4,33 @@
 
 ## Overview
 
-Choose a part in the map, then open its arrow for details.
+Select a part or use the arrows below to explore the design.
 
+<!-- GitHub prefixes anchor IDs with "user-content-". A direct link to the rendered ID
+opens the disclosure. The matching name also works in plain HTML previews. -->
 <table>
   <tr>
     <td colspan="2" align="center">
-      <a href="#1-image-capture"><strong>1. Image capture</strong><br>Timer → photo burst</a>
+      <a href="#user-content-open-part-1"><strong>1. Image capture</strong><br>Timer → photo burst</a>
     </td>
   </tr>
   <tr>
     <td colspan="2" align="center">
-      <a href="#2-local-storage">↓ <strong>2. Local storage</strong><br>JPEGs + event.json</a>
+      <a href="#user-content-open-part-2">↓ <strong>2. Local storage</strong><br>JPEGs + event.json</a>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <a href="#3-bird-presence">↓ <strong>3. Bird presence</strong><br>Score each frame</a>
+      <a href="#user-content-open-part-3">↓ <strong>3. Bird presence</strong><br>Score each frame</a>
     </td>
     <td rowspan="2" align="center">
-      <a href="#5-review-and-learning">↓ <strong>5. Review and learning</strong><br>Label → train → compare</a><br><br>
-      <a href="#3-bird-presence">↩ Update 3 after approval</a>
+      <a href="#user-content-open-part-5">↓ <strong>5. Review and learning</strong><br>Review → train → test</a><br><br>
+      <a href="#user-content-open-part-3">↩ Approved model to 3</a>
     </td>
   </tr>
   <tr>
     <td align="center">
-      <a href="#4-visit-tracking">↓ <strong>4. Visit tracking</strong><br>Group sightings into visits</a>
+      <a href="#user-content-open-part-4">↓ <strong>4. Visit tracking</strong><br>Count visits</a>
     </td>
   </tr>
 </table>
@@ -36,7 +38,7 @@ Choose a part in the map, then open its arrow for details.
 <details>
 <summary><strong>Full architecture diagram</strong> · See the components and feedback loop</summary>
 
-**Solid arrows** show the indoor MVP. **Dotted arrows** show later capabilities. The loop from **5** to **3** improves bird presence. See [desktop teachers and student models](#desktop-teachers-and-student-models) for the separate species path.
+**Solid arrows** show the indoor MVP. **Dotted arrows** show later capabilities. The loop from **5** to **3** improves bird presence. See [desktop teachers and student models](#user-content-desktop-teachers-and-student-models) for the separate species path.
 
 ```mermaid
 flowchart TD
@@ -68,7 +70,7 @@ flowchart TD
     G -.->|Replace model| A
 ```
 
-[1. Image capture](#1-image-capture) · [2. Local storage](#2-local-storage) · [3. Bird presence](#3-bird-presence) · [4. Visit tracking](#4-visit-tracking) · [5. Review and learning](#5-review-and-learning)
+[1. Image capture](#user-content-open-part-1) · [2. Local storage](#user-content-open-part-2) · [3. Bird presence](#user-content-open-part-3) · [4. Visit tracking](#user-content-open-part-4) · [5. Review and learning](#user-content-open-part-5)
 
 [↑ Back to overview](#overview)
 
@@ -81,7 +83,7 @@ flowchart TD
 <details>
 <summary>What starts a burst?</summary>
 
-[↑ Back to overview](#overview)
+<a id="open-part-1" name="user-content-open-part-1" href="#overview">↑ Back to overview</a>
 
 ### Timer-triggered bursts
 
@@ -118,7 +120,7 @@ Use the [window trial](https://github.com/louisbove84/birds_of_play/issues/7) to
 <details>
 <summary>How do we save a burst and recover it after a restart?</summary>
 
-[↑ Back to overview](#overview)
+<a id="open-part-2" name="user-content-open-part-2" href="#overview">↑ Back to overview</a>
 
 ### Storage and recovery
 
@@ -163,7 +165,7 @@ Use the [window trial](https://github.com/louisbove84/birds_of_play/issues/7) to
 <details>
 <summary>How does the model decide whether a bird is present?</summary>
 
-[↑ Back to overview](#overview)
+<a id="open-part-3" name="user-content-open-part-3" href="#overview">↑ Back to overview</a>
 
 **Is a bird visible in the feeder region?** The active presence model answers this for each frame. Start by replaying saved images on the development computer. Move inference onto the camera only after measuring speed, memory use and the effect on capture.
 
@@ -179,7 +181,7 @@ Use the [window trial](https://github.com/louisbove84/birds_of_play/issues/7) to
 
 The timer keeps capturing even if inference fails. A bird can be present without a species label. A presence score alone cannot tell two birds apart.
 
-The [promotion process](#model-promotion) replaces the active classifier and its settings together. The next inference uses the new version without changing the camera timer or the tracker rules.
+The [promotion process](#user-content-model-promotion) replaces the active classifier and its settings together. The next inference uses the new version without changing the camera timer or the tracker rules.
 
 [↑ Back to overview](#overview)
 
@@ -188,9 +190,9 @@ The [promotion process](#model-promotion) replaces the active classifier and its
 ## 4. Visit tracking
 
 <details>
-<summary>When does a visit start and end?</summary>
+<summary>Occupancy tracker · When does a visit start and end?</summary>
 
-[↑ Back to overview](#overview)
+<a id="open-part-4" name="user-content-open-part-4" href="#overview">↑ Back to overview</a>
 
 **Count one visit from confirmed arrival until the feeder is confirmed empty.** A second bird joining the first keeps the same visit open.
 
@@ -219,6 +221,8 @@ flowchart TD
 - **Empty** — require consecutive clear observations before closing. Use labeled footage to tune how long the feeder must remain visibly empty.
 
 [↑ Back to overview](#overview)
+
+<a name="user-content-visit-track-and-bird-ids"></a>
 
 ### Visit, track and bird IDs
 
@@ -265,9 +269,11 @@ flowchart TD
 <details>
 <summary>How do reviewed photos improve the next model?</summary>
 
-[↑ Back to overview](#overview)
+<a id="open-part-5" name="user-content-open-part-5" href="#overview">↑ Back to overview</a>
 
 **Continual learning starts with saved photos.** The development computer can suggest labels before the camera has a model. Once a presence model is active, compare its decisions with those suggestions to find mistakes. Capture never waits for the computer.
+
+<a name="user-content-desktop-teachers-and-student-models"></a>
 
 ### Desktop teachers and student models
 
@@ -294,7 +300,7 @@ flowchart TD
 
 - **Presence student** — train on the full feeder region, including clear negatives. A missing box leaves presence unresolved until review. Sample frames even when the detector finds nothing.
 - **Species student** — train on individual bird crops. If two birds share a frame, the owner can identify one and leave the other unknown. The tracker still sees one occupied feeder.
-- **Release separately** — each student goes through [model promotion](#model-promotion) for its own task. Only the active presence model feeds the occupancy tracker. Desktop suggestions never change a visit or install a model.
+- **Release separately** — each student goes through [model promotion](#user-content-model-promotion) for its own task. Only the active presence model feeds the occupancy tracker. Desktop suggestions never change a visit or install a model.
 
 **Example** — RT-DETR misses a backlit bird. The owner marks the frame present and draws a box. If the markings are too dark to identify, the frame still teaches presence and the crop stays out of species training. See [teacher predictions and corrections](DATA.md#teacher-predictions).
 
@@ -306,6 +312,8 @@ flowchart TD
 2. **Build a versioned dataset.** Start with [owner-confirmed presence labels](DATA.md#presence-labels), including clear negatives. Mix old and new conditions. Keep each visit in one split.
 3. **Train a candidate.** When new labels cover a recurring mistake or a new condition, train a candidate on the development computer. Tune its thresholds on validation data. Freeze the model, preprocessing and thresholds together.
 4. **Compare versions.** Replay the same [held-out sequences](DATA.md#how-to-split-and-protect-the-data) through both versions. Keep the occupancy rules fixed. Count visits missed between bursts separately from birds missed in saved frames.
+
+<a name="user-content-model-promotion"></a>
 
 ### Model promotion
 
@@ -358,6 +366,8 @@ A positive frame marked unclear counts as a miss. Check the rate of unclear resu
 - **Species** — compare per-species results on identified birds. A species release updates only the species model.
 - **Individual tracking, later** — if a learned component is added, test it on labeled sequences for identity switches, broken tracks and birds that overlap. Release it separately.
 
+<a name="user-content-species-identification"></a>
+
 ### Species identification
 
 1. **Select the clearest views.** Favor sharp, well-exposed photos that show the bird's markings. Skip near-duplicates. Keep another view when it shows a different bird or a useful angle.
@@ -383,6 +393,8 @@ Species predictions and corrections never decide when a visit starts or ends.
 1. **Start with human labels.** Train the first baseline using only species labels the owner confirmed or corrected. Low-confidence photos wait for review. High-confidence guesses stay in a separate candidate pool.
 2. **Spot-check the candidates.** Randomly sample across predicted species, lighting and model versions. Measure how often the owner agrees at each score range before choosing a confidence threshold. Keep unproven groups out of training.
 3. **Test the added photos.** Train a second model with the same human labels plus eligible model-labeled candidates. Keep other training settings fixed. Compare both models on the same [held-out visits](DATA.md#how-to-split-and-protect-the-data). Check which species improve or regress before adopting a change.
+
+<a name="user-content-when-to-try-knowledge-distillation"></a>
 
 ### When to try knowledge distillation
 
