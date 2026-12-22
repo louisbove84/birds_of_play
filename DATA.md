@@ -116,9 +116,18 @@ The [synthetic recording](tests/fixtures/activity.json) uses a **500 ms** confir
 
 ## Later review and identification
 
-- Preserve the original model version, prediction and score.
-- Save owner edits as revisions keyed by device and event.
-- Distinguish unreviewed, bird present, non-bird and uncertain. A species label is optional.
+The [review workflow](ARCHITECTURE.md#species-identification) applies to selected photos after capture. It leaves the version 1 burst record unchanged.
+
+- **Source** — identify the device, event and photo filename. If a frame contains several birds, identify the crop for each prediction or leave the species unresolved.
+- **Prediction** — preserve the model version, proposed species, confidence score and reason the example was selected.
+- **Owner review** — record each confirmation, correction or withdrawal as a revision. Use the latest decision in the next dataset. Keep the original prediction for comparison.
+
+| Current status | Use for species training |
+| --- | --- |
+| Awaiting owner review | Exclude until confirmed or corrected. |
+| High-confidence model candidate | Reserve for a separate experiment after spot checks. Keep the label source visible. |
+| Owner-confirmed or corrected species | Eligible for human-labeled training unless held out. Remove any duplicate model candidate. |
+| Unknown species, no bird or withdrawn label | Exclude from species training. Keep any valid presence observation. |
 
 ## Optional training export
 
@@ -127,12 +136,13 @@ This section applies when species identification is introduced.
 ### What to copy
 
 - When export is enabled, pull metadata and label changes daily.
-- Promptly copy photos from corrected, uncertain, novel and false-trigger events. Include a random sample of ordinary events.
+- Copy the selected views for review, corrections and model candidates. Include unusual sightings, false detections and a random sample of ordinary bursts.
 - Record the sampling rule and which images were retrieved.
 - Mark each missing image explicitly and exclude it from training.
 
 ### How to split and protect the data
 
-- Keep all images from the same event and adjacent bursts in one split.
-- Hold out whole days and, when available, other sites.
+- Keep each burst, its crops and adjacent bursts together. Once visits are available, keep the entire visit in one split. Remove near-duplicates across splits.
+- Reserve whole days and, when available, other sites for evaluation. Use human-verified species labels for scoring. Keep the final test set out of spot checks, threshold selection and training.
+- For each training run, record the examples, label sources and review revisions used. Count a corrected photo once under its updated label.
 - Keep raw household images, pairing information and device logs outside Git. Use synthetic fixtures for review.

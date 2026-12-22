@@ -25,8 +25,9 @@ flowchart TD
     end
     subgraph review["5. Review and learning"]
         M["Species model"] -.-> R["Local gallery"]
-        R -.-> L["Owner corrections"]
-        L -.-> X["Training export"]
+        R -.-> L["Owner review"]
+        L -.-> X["Optional export"]
+        M -.-> X
     end
     B --> J
     S -.-> D
@@ -41,7 +42,7 @@ flowchart TD
 | [2. Local storage](#2-local-storage) | Can we reopen the photos after a restart? |
 | [3. Bird presence](#3-bird-presence) | Is a bird visible in the feeder region? |
 | [4. Visit tracking](#4-visit-tracking) | Is this still the same visit? |
-| [5. Review and learning](#5-review-and-learning) | How can the family review photos and correct labels? |
+| [5. Review and learning](#5-review-and-learning) | Which photos can help train the species model? |
 
 ## 1. Image capture
 
@@ -183,7 +184,35 @@ flowchart TD
 
 ## 5. Review and learning
 
-These features follow the indoor capture MVP. Capture works offline even if nobody opens the gallery or trains a model.
+**Collect candidates continuously. Train and evaluate in separate runs.** These features come after the indoor MVP. The camera can keep saving bursts offline while photos wait for review.
+
+### Species identification
+
+1. **Select the clearest views.** Favor sharp, well-exposed photos that show the bird's markings. Skip near-duplicates. Keep another view when it shows a different bird or a useful angle.
+2. **Predict the species** for each selected photo or bird crop. Keep the model version, prediction and confidence score together. Never apply one label to the whole burst.
+3. **Check for disagreement.** If different views of the same bird yield conflicting predictions, send them to the owner together, even if the scores are high.
+
+```mermaid
+flowchart TD
+    P["Species prediction"] -->|High, no conflict| C["Candidate pool"]
+    P -->|Low or conflicting| Q["Review queue"]
+    C -.->|Spot check| R["Owner review"]
+    Q --> R
+    R -->|Confirm or correct| H["Human label"]
+    R -->|Unsure or no bird| U["No species label"]
+```
+
+**Example** — a burst has five similar photos of a finch and one clear side view. The model predicts house finch on the best of the five and purple finch on the side view. Show those two photos together and let the owner identify the bird or leave it unknown.
+
+Species predictions and corrections never decide when a visit starts or ends.
+
+### When a photo can enter training
+
+1. **Start with human labels.** Train the first baseline using only species labels the owner confirmed or corrected. Low-confidence photos wait for review. High-confidence guesses stay in a separate candidate pool.
+2. **Spot-check the candidates.** Randomly sample across predicted species, lighting and model versions. Measure how often the owner agrees at each score range before choosing a confidence threshold. Keep unproven groups out of training.
+3. **Test the added photos.** Train a second model with the same human labels plus eligible model-labeled candidates. Keep other training settings fixed. Compare both models on the same [held-out visits](DATA.md#how-to-split-and-protect-the-data). Check which species improve or regress before adopting a change.
+
+See [label history and corrections](DATA.md#later-review-and-identification) for how a later owner decision replaces a candidate.
 
 ### Serve and power
 
@@ -211,15 +240,9 @@ A sleeping camera cannot answer web requests.
 
 Avoid public routes, shared default credentials and automatic uploads.
 
-### Species identification
-
-- **Prediction** — the species model suggests a label for a saved photo. Preserve the original model version, prediction and score.
-- **Correction** — save [owner edits](DATA.md#later-review-and-identification) separately. A correction can arrive long after capture.
-- **Counting** — species predictions and corrections never decide when a visit starts or ends.
-
 ### Optional training export
 
-The owner can enable a daily **read-only pull**. The development computer trains and evaluates models on its own copy. The camera accepts no inbound pushes from that computer.
+The owner can enable a daily **read-only pull**. Copying a photo leaves its review status unchanged. The development computer selects eligible examples from its own copy for later training runs. The camera accepts no inbound pushes from that computer.
 
 ```mermaid
 flowchart TD
@@ -230,7 +253,8 @@ flowchart TD
     subgraph computer["Development computer"]
         Pull["Read-only pull"] --> Copy["Verify local copy"]
         Copy --> Cursor["Advance cursor"]
-        Copy --> Train["Train and evaluate"]
+        Copy --> Select["Check eligibility"]
+        Select --> Train["Train and evaluate"]
     end
     Data --> Pull
 ```
