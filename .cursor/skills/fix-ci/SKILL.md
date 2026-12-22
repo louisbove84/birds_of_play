@@ -1,27 +1,21 @@
 ---
 name: fix-ci
-description: Repair failing checks on an existing Birds of Play pull request. Use when CI fails, a verify command fails, or asked to make a PR branch green.
+description: Diagnose and repair a failed Birds of Play verification command or PR check. Use to distinguish a regression from an unrelated deployment failure.
 ---
 
-# Fix CI
+# Repair a failed check
 
-Repair the current pull request branch. Do not open a second pull request for the same failure.
+1. **Locate the failure.** Match the run to the PR commit. Read the log and identify the first failing command, exit status and relevant error.
+2. **Check the cause.** Compare the failure with the base revision. Reproduce the command with the same input and environment when possible. Report missing logs or uncertain causes.
+3. **Repair the cause.** Change only the code or configuration responsible for an in-scope failure. Never weaken a test, skip a check or hide its exit status to get a green run.
+4. **Verify the repair.** Rerun the failing command, push the fix and inspect the new run. Report the failing step, cause, fix and final result on the PR.
 
-## Steps
+## When to stop
 
-1. Read `AGENTS.md`, `PLAN.md`, `ARCHITECTURE.md`, and the pull request.
-2. Identify the failing check and read its log. Do not guess from the check name alone.
-3. Reproduce the failure locally with the same command when the environment allows it.
-4. Fix the cause on the existing branch.
-5. Re-run the same command.
-6. Push the fix.
-7. Summarize the failure, the fix, and the new result on the pull request.
+Pause the affected repair and report the blocker on the PR in any of these cases.
 
-## Stop conditions
+- The fix requires out-of-scope files, hardware, a secret or a product decision.
+- The workflow reports success even though its underlying command failed.
+- The same check still fails after two repair pushes.
 
-Comment and stop, and add `needs-human` if you can, when:
-
-- The failure is in archived code or root deployment files the issue did not mention
-- A workflow reports success while the underlying command failed
-- The same check still fails after two repair pushes
-- The fix needs a product decision, secret, or hardware
+For example, a failed Vercel deployment and a passing activity replay are separate results. A documentation change alone does not authorize deployment repairs.
