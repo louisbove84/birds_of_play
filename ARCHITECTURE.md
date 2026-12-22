@@ -292,47 +292,48 @@ flowchart TD
 
 ### Desktop teachers and student models
 
-Keep the **teachers** on the development computer. They suggest labels for the owner to check. Start with a small **student** trained on confirmed examples for just one task. Test presence on the camera first. Species can stay on the computer.
+**None of the desktop models fit the [XIAO ESP32-S3 Sense](https://www.seeedstudio.com/XIAO-ESP32S3-Sense-p-5639.html)** proposed for [trial #7](https://github.com/louisbove84/birds_of_play/issues/7). Test a student that checks for a bird in a fixed region. It cannot draw boxes.
 
-| Desktop model | Job | Weight file | Compute per image | Ship in a product? |
-| --- | --- | --- | --- | --- |
-| [RT-DETR R18](https://huggingface.co/PekingU/rtdetr_r18vd) | Draw bird boxes on the full frame. | [80.9 MB](https://huggingface.co/PekingU/rtdetr_r18vd/tree/main) | [60 GFLOPs](https://github.com/lyuwenyu/RT-DETR) at 640×640 | **Yes** · [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) |
-| [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) | Rank local species for each crop. Show the top three. | [1.71 GB](https://huggingface.co/imageomics/bioclip-2/blob/main/open_clip_model.safetensors) | ≈162 GFLOPs at 224×224 | **Yes** · [MIT](https://opensource.org/license/mit) |
-| [BirdClass-NA](https://huggingface.co/houlette/birdclass-na) | Separate noncommercial comparison only. | [349 MB](https://huggingface.co/houlette/birdclass-na/tree/main) | ≈46 GFLOPs at 224×224 | **No** · [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/legalcode.en) |
+- **8 MB flash** shared by firmware and models.
+- **8 MB PSRAM** shared by [capture](https://github.com/espressif/esp32-camera) and inference, plus [512 KB internal SRAM](https://docs.espressif.com/projects/esp-idf/en/v5.0/esp32s3/hw-reference/chip-series-comparison.html).
+- **[microSD slot](https://wiki.seeedstudio.com/xiao_esp32s3_sense_filesystem/)** supports a separate FAT32 card up to 32 GB. It adds no RAM.
 
-**Apache 2.0 and MIT allow commercial use without retraining.** Train a smaller model when the camera needs to use less memory or power.
+| Model | File size | vs. total flash | Recommendation |
+| --- | ---: | ---: | --- |
+| [RT-DETR R18](https://huggingface.co/PekingU/rtdetr_r18vd) | [80.9 MB](https://huggingface.co/PekingU/rtdetr_r18vd/tree/main) | ≈10× | Desktop · bird boxes |
+| [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) | [1.71 GB](https://huggingface.co/imageomics/bioclip-2/blob/main/open_clip_model.safetensors) | ≈200× | Desktop · top three local species |
+| [BirdClass-NA](https://huggingface.co/houlette/birdclass-na) | [349 MB](https://huggingface.co/houlette/birdclass-na/tree/main) | ≈40× | Noncommercial comparison only |
+| Presence student · 96×96 | ≈0.30 MB | ≈4% | Test on camera first |
+| Species student · 224×224 | ≈1.0 MB | ≈12% | Test later on bird crops |
+
+**Both students look small enough to store.** These are pre-training estimates. Test RAM and speed while saving photos.
 
 <details>
-<summary>What to include when shipping a model</summary>
+<summary>How we estimated size and what to measure</summary>
 
-- **Apache 2.0** — Include the license, retain applicable attribution and NOTICE text, and mark modified files prominently.
-- **MIT** — Include the copyright notice and full MIT license.
-- **CC BY-NC 4.0** — BirdClass-NA's training code is Apache 2.0. Its weights are noncommercial. Fine-tuning or quantizing them keeps that restriction. Without separate commercial rights, keep its weights, predictions and scores out of product development, including [student training](DATA.md#teacher-predictions).
-- **Before release** — Check the exact weights, training data rights, runtime and dependencies separately. Record their versions and licenses, including any student starting weights.
+- **Files** — Compare decimal file sizes to 8 MiB before [partitioning](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/partition-tables.html). ST's five-class INT8 MobileNet V1 files are [304 KB](https://github.com/STMicroelectronics/stm32ai-modelzoo/blob/v4.1.0/image_classification/mobilenetv1/ST_pretrainedmodel_public_dataset/tf_flowers/mobilenetv1_a025_96_fft/mobilenetv1_a025_96_fft_int8.tflite) and [982 KB](https://github.com/STMicroelectronics/stm32ai-modelzoo/blob/v4.1.0/image_classification/mobilenetv1/ST_pretrainedmodel_public_dataset/tf_flowers/mobilenetv1_a050_224_fft/mobilenetv1_a050_224_fft_int8.tflite). Resizing the [output layer](https://github.com/keras-team/keras/blob/master/keras/src/applications/mobilenet.py) for two presence classes removes ≈1 KB. Using 50 species as an example adds ≈23 KB to the larger file.
+- **Training** — A smaller network and INT8 weights save space. [Distillation](#user-content-when-to-try-knowledge-distillation) tests whether teacher scores improve accuracy at that size.
+- **Desktop compute** — [RT-DETR](https://github.com/lyuwenyu/RT-DETR) reports 60 GFLOPs at 640×640. At 224×224, the [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2/blob/main/open_clip_config.json) and [BirdClass-NA](https://huggingface.co/houlette/birdclass-na/blob/main/config.json) image encoders cost roughly 162 and 46 GFLOPs respectively.
 
-</details>
+[ST's flower benchmarks](https://github.com/STMicroelectronics/stm32ai-modelzoo/blob/v4.1.0/image_classification/mobilenetv1/README.md) use an STM32H7 at 400 MHz. The same weights can need over four times the RAM at higher resolution.
 
-#### How much smaller could a student be?
-
-[ST's MobileNet V1 measurements](https://github.com/STMicroelectronics/stm32ai-modelzoo/blob/v4.1.0/image_classification/mobilenetv1/README.md) give a reference for three **INT8** configurations. ST used RGB flower images on an STM32H7, with timing on one 400 MHz STM32H747I-DISCO CPU. Bird accuracy and performance on our camera are still unknown.
-
-| Candidate input and width | Weight flash | Inference RAM | Time per image |
+| Input and width | Weight flash | Inference RAM | Time per image |
 | --- | ---: | ---: | ---: |
 | Presence · 96×96 · 0.25× | 215 KiB | 64 KiB | 31 ms |
 | More detail · 224×224 · 0.25× | 215 KiB | 272 KiB | 166 ms |
 | Species crop · 224×224 · 0.5× | 813 KiB | 457 KiB | 478 ms |
 
-- **Presence** — The small example uses about **1/370 of RT-DETR's weight storage**. It answers “bird or empty?” for a fixed feeder region. It cannot draw boxes. Check for missed small birds before increasing resolution. In ST's example that change alone costs over four times the RAM.
-- **Species** — The wider example uses about **1/2,000 of full BioCLIP 2's weight storage**. It needs a crop and a fixed species list. Check look-alike species on held-out visits before moving it onto the camera.
-- **What saves space** — A smaller network needs fewer weights. INT8 uses one byte per weight versus four for FP32. [Distillation](#user-content-when-to-try-knowledge-distillation) tests whether teacher scores improve accuracy at that size. Retraining the same network at the same precision leaves its weight size essentially unchanged.
+Replay the same bursts with inference off and on. Check free memory, latency, energy and failed saves.
+
+</details>
 
 <details>
-<summary>How to read the numbers and test device fit</summary>
+<summary>Can we ship these models in a paid product?</summary>
 
-- **Storage** — Compare one published checkpoint with ST's weight flash using decimal MB and GB and 1,024 bytes per KiB. BioCLIP 2 includes both image and text encoders. The student examples have different outputs and exclude code. These ratios describe weight storage only.
-- **Compute** — RT-DETR reports its operation count. For [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2/blob/main/open_clip_config.json) and [BirdClass-NA](https://huggingface.co/houlette/birdclass-na/blob/main/config.json), estimate the image encoder only, with species text precomputed. Count two operations per multiply-add. For 257 tokens, width `d` and `L` layers, the main transformer blocks cost roughly `2 × L × (12 × 257 × d² + 2 × 257² × d)` operations. This excludes preprocessing and gives no timing guarantee.
-- **Memory** — ST counts activations and runtime in RAM. Teacher file sizes give a rough weight budget if loaded in full at the stored precision. Peak RAM also depends on temporary tensors, image decoding and camera buffers.
-- **Device test** — Replay the same saved bursts with inference off, then on. Compare peak RAM, flash including code, time per burst, energy, dropped frames and failed writes. Check recall and false alarms on the same labeled visits. Keep inference on the computer if it disrupts capture.
+- **RT-DETR R18** — Yes, without retraining. Include [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0), keep applicable notices and mark modified files.
+- **BioCLIP 2** — Yes, without retraining. Include the copyright notice and [MIT license](https://opensource.org/license/mit).
+- **BirdClass-NA** — Its code is Apache 2.0. Its [CC BY-NC 4.0 weights](https://creativecommons.org/licenses/by-nc/4.0/legalcode.en) remain noncommercial after fine-tuning. Without separate rights, exclude its weights and predictions from the product and [student training](DATA.md#teacher-predictions).
+- **Students** — Verify the starting weights, training data and runtime licenses before shipping.
 
 </details>
 
