@@ -21,7 +21,7 @@ opens the disclosure. The matching name also works in plain HTML previews. -->
   </tr>
   <tr>
     <td align="center">
-      <a href="#user-content-open-part-3">↓ <strong>3. Bird presence</strong><br>Score each frame</a>
+      <a href="#user-content-open-part-3">↓ <strong>3. Bird detection</strong><br>Boxes → species</a>
     </td>
     <td rowspan="2" align="center">
       <a href="#user-content-open-part-5">↓ <strong>5. Review and learning</strong><br>Review → train → test</a><br><br>
@@ -54,10 +54,11 @@ flowchart LR
         direction TB
         J["Save JPEGs"] --> S["Publish event.json"]
     end
-    subgraph analysis["3. Bird presence"]
+    subgraph analysis["3. Bird detection"]
         direction TB
-        D["Feeder crop"] -.-> A["Run active model"]
-        A -.-> P["Bird, empty or unclear"]
+        D["Active detector"] -.-> A["Bird boxes"]
+        A -.-> P["Feeder presence"]
+        A -.-> I["Species per crop"]
     end
     subgraph visits["4. Visit tracking"]
         direction TB
@@ -66,8 +67,8 @@ flowchart LR
     end
     subgraph review["5. Review and learning"]
         direction TB
-        H["RT-DETR boxes"] -.-> R["Review and label"]
-        R -.-> C["Train presence model"]
+        H["Desktop teachers"] -.-> R["Review and label"]
+        R -.-> C["Train one student"]
         C -.-> E["Compare models"]
         E -.->|Checks pass| G["Owner approval"]
     end
@@ -83,9 +84,9 @@ flowchart LR
     style margin fill:none,stroke:none
 ```
 
-**Learning loop** — Start with saved photos from **2**. Use predictions from **3** and visits from **4** as they become available. Only an owner-approved model returns from **5** to **3**. See [desktop teachers and student models](#user-content-desktop-teachers-and-student-models) for species identification.
+**Learning loop** — Review saved photos and predictions in **5**. Only an owner-approved detector or species classifier replaces its counterpart in **3**. The tracker uses bird boxes even when the species is unknown. [Compare the two models](#user-content-desktop-teachers-and-student-models).
 
-[1. Image capture](#user-content-open-part-1) · [2. Local storage](#user-content-open-part-2) · [3. Bird presence](#user-content-open-part-3) · [4. Visit tracking](#user-content-open-part-4) · [5. Review and learning](#user-content-open-part-5)
+[1. Image capture](#user-content-open-part-1) · [2. Local storage](#user-content-open-part-2) · [3. Bird detection](#user-content-open-part-3) · [4. Visit tracking](#user-content-open-part-4) · [5. Review and learning](#user-content-open-part-5)
 
 [↑ Back to overview](#overview)
 
@@ -175,28 +176,29 @@ Use the [window trial](https://github.com/louisbove84/birds_of_play/issues/7) to
 
 </details>
 
-## 3. Bird presence
+<a name="3-bird-presence"></a>
+
+## 3. Bird detection
 
 <details>
-<summary>How does the model decide whether a bird is present?</summary>
+<summary>Which birds are at the feeder, and what species are they?</summary>
 
 <a id="open-part-3" name="user-content-open-part-3" href="#overview">↑ Back to overview</a>
 
-**Is a bird visible in the feeder region?** The active presence model answers this for each frame. Start by replaying saved images on the development computer. Move inference onto the camera only after measuring speed, memory use and the effect on capture.
+**Two models, two jobs.** Start on the desktop with saved JPEGs. Capture continues even if inference fails.
 
-1. **Prepare the input.** Read the saved JPEGs in capture order. Crop the feeder region, resize and normalize it using the active model's settings.
-2. **Run inference.** The classifier returns a bird score. On a clear image, compare it with two thresholds chosen on validation data.
-3. **Route the result.** Send the observation to the occupancy tracker. Log the [model version, score and decision](DATA.md#later-review-and-identification) for review. Only the active model updates visit state.
+1. **Detect birds.** Run the detector on each frame. Keep boxes labeled `bird` and their scores. Use the boxes in the feeder region to determine presence and, later, track individual birds.
+2. **Identify species.** Crop each accepted bird box separately. Classify the clearest crops. Leave the species unknown when uncertain.
 
-| Observation | Evidence | Tracker action |
+**Presence comes from the boxes.** Set both thresholds on validation data and [release them with the detector](#user-content-model-promotion).
+
+| Observation | Evidence in the feeder region | Tracker action |
 | --- | --- | --- |
-| Present | Clear view, score at or above the upper threshold | Confirm arrival or continue a visit. |
-| Empty | Clear view, score at or below the lower threshold | Accumulate evidence of departure. |
-| Unclear | Score between thresholds, blocked view, missing frame or inference failure | Keep any open visit and reset the empty timer. |
+| Present | Clear view with a bird box at or above the acceptance threshold | Confirm arrival or continue the visit. |
+| Empty | Clear view and successful inference with no bird box above the rejection threshold | Count toward departure. |
+| Unclear | Best score between thresholds, blocked view, missing frame or failed inference | Keep the visit open and reset the empty timer. |
 
-The timer keeps capturing even if inference fails. A bird can be present without a species label. A presence score alone cannot tell two birds apart.
-
-The [promotion process](#user-content-model-promotion) replaces the active classifier and its settings together. The next inference uses the new version without changing the camera timer or the tracker rules.
+**Example** — Two birds share the feeder. The detector finds both, but only one crop is clear enough to identify. That gives two boxes, one known species and one occupied feeder.
 
 [↑ Back to overview](#overview)
 
@@ -213,7 +215,7 @@ The [promotion process](#user-content-model-promotion) replaces the active class
 
 - **Occupancy tracker** — combine successive presence decisions to confirm arrival and departure.
 - **Visit manager** — open and close visits and link any photo bursts to the current visit.
-- **Bird tracker, later** — use individual bird locations across frames to follow separate paths. The first occupancy tracker uses rules and has no model weights to replace.
+- **Bird tracker, later** — link boxes across frames within one visit. Occupancy uses rules and needs no separate model.
 
 ### Occupancy tracker
 
@@ -247,7 +249,7 @@ The [tracking sequence](PLAN.md#how-we-count-visits) uses presence observations 
 | --- | --- |
 | `visit_id` | Once at confirmed arrival. Reuse it until the feeder clears. |
 | `track_id` | Later, once per continuous path within a visit. Record first and last sightings. Start a new track for another bird or after losing continuity. |
-| `bird_id` | Optional research. Leave it unknown unless independent evidence links tracks across visits. A species match alone is insufficient. |
+| `bird_id` | Future re-identification may link tracks across visits. Keep it unknown without evidence beyond a species match. |
 
 ### Example with tracking enabled
 
@@ -267,13 +269,13 @@ flowchart TD
 - **At 15 s**, T1 ends. The second bird is still present, so V1 stays open.
 - **After 20 s**, the camera must confirm an empty feeder before closing V1. The next arrival starts V2, even if the same bird returns.
 
-**Result** — one visit and two tracks. Both bird identities remain unknown. With only [motion hit times](DATA.md#events-and-visits), even the visit count is unknown.
+**Returning birds, later** — A future re-identification model could link T1 to a track in V2. Validate it against known individuals first. A confirmed return shares a `bird_id` across two visits. A species match alone leaves identity unknown.
 
 ### Counting limits
 
 - A brief departure between samples can merge visits.
 - An obstruction can split one bird’s path into multiple tracks.
-- Report visits and tracks separately from unique birds.
+- Report visits and tracks separately from unique birds. [Motion hits](DATA.md#events-and-visits) alone cannot establish a visit.
 
 [↑ Back to overview](#overview)
 
@@ -286,13 +288,13 @@ flowchart TD
 
 <a id="open-part-5" name="user-content-open-part-5" href="#overview">↑ Back to overview</a>
 
-**Continual learning starts with saved photos.** The development computer can suggest labels before the camera has a model. Once a presence model is active, compare its decisions with those suggestions to find mistakes. Capture never waits for the computer.
+**Continual learning starts with saved photos.** Desktop teachers suggest boxes and species for review. Each student learns one task. Teacher suggestions never change visits or install a model.
 
 <a name="user-content-desktop-teachers-and-student-models"></a>
 
 ### Desktop teachers and student models
 
-**None of the desktop models fit the [XIAO ESP32-S3 Sense](https://www.seeedstudio.com/XIAO-ESP32S3-Sense-p-5639.html)** proposed for [trial #7](https://github.com/louisbove84/birds_of_play/issues/7). Test a student that checks for a bird in a fixed region. It cannot draw boxes.
+**RT-DETR R18 suggests bird boxes. BioCLIP 2 ranks species for each crop.** Both run on the desktop. The [XIAO ESP32-S3 Sense](https://www.seeedstudio.com/XIAO-ESP32S3-Sense-p-5639.html) proposed for [trial #7](https://github.com/louisbove84/birds_of_play/issues/7) has limited space.
 
 - **8 MB flash** shared by firmware and models.
 - **8 MB PSRAM** shared by [capture](https://github.com/espressif/esp32-camera) and inference, plus [512 KB internal SRAM](https://docs.espressif.com/projects/esp-idf/en/v5.0/esp32s3/hw-reference/chip-series-comparison.html).
@@ -302,28 +304,18 @@ flowchart TD
 | --- | ---: | ---: | --- |
 | [RT-DETR R18](https://huggingface.co/PekingU/rtdetr_r18vd) | [80.9 MB](https://huggingface.co/PekingU/rtdetr_r18vd/tree/main) | ≈10× | Desktop · bird boxes |
 | [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) | [1.71 GB](https://huggingface.co/imageomics/bioclip-2/blob/main/open_clip_model.safetensors) | ≈200× | Desktop · top three local species |
-| [BirdClass-NA](https://huggingface.co/houlette/birdclass-na) | [349 MB](https://huggingface.co/houlette/birdclass-na/tree/main) | ≈40× | Noncommercial comparison only |
-| Presence student · 96×96 | ≈0.30 MB | ≈4% | Test on camera first |
-| Species student · 224×224 | ≈1.0 MB | ≈12% | Test later on bird crops |
+| Detection student | Unmeasured | — | Test a small detector that outputs boxes |
+| Species student · 224×224 | ≈1.0 MB | ≈12% | Estimate for an INT8 MobileNet V1 |
 
-**Both students look small enough to store.** These are pre-training estimates. Test RAM and speed while saving photos.
+**Camera fit is unproven.** Measure both exported models while saving bursts.
 
 <details>
 <summary>How we estimated size and what to measure</summary>
 
-- **Files** — Compare decimal file sizes to 8 MiB before [partitioning](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/partition-tables.html). ST's five-class INT8 MobileNet V1 files are [304 KB](https://github.com/STMicroelectronics/stm32ai-modelzoo/blob/v4.1.0/image_classification/mobilenetv1/ST_pretrainedmodel_public_dataset/tf_flowers/mobilenetv1_a025_96_fft/mobilenetv1_a025_96_fft_int8.tflite) and [982 KB](https://github.com/STMicroelectronics/stm32ai-modelzoo/blob/v4.1.0/image_classification/mobilenetv1/ST_pretrainedmodel_public_dataset/tf_flowers/mobilenetv1_a050_224_fft/mobilenetv1_a050_224_fft_int8.tflite). Resizing the [output layer](https://github.com/keras-team/keras/blob/master/keras/src/applications/mobilenet.py) for two presence classes removes ≈1 KB. Using 50 species as an example adds ≈23 KB to the larger file.
+- **Species estimate** — Compare file sizes with 8 MiB before [partitioning](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/partition-tables.html). Expanding [ST's 982 KB classifier](https://github.com/STMicroelectronics/stm32ai-modelzoo/blob/v4.1.0/image_classification/mobilenetv1/ST_pretrainedmodel_public_dataset/tf_flowers/mobilenetv1_a050_224_fft/mobilenetv1_a050_224_fft_int8.tflite) from five outputs to an illustrative 50 species adds about 23 KB.
 - **Training** — A smaller network and INT8 weights save space. [Distillation](#user-content-when-to-try-knowledge-distillation) tests whether teacher scores improve accuracy at that size.
-- **Desktop compute** — [RT-DETR](https://github.com/lyuwenyu/RT-DETR) reports 60 GFLOPs at 640×640. At 224×224, the [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2/blob/main/open_clip_config.json) and [BirdClass-NA](https://huggingface.co/houlette/birdclass-na/blob/main/config.json) image encoders cost roughly 162 and 46 GFLOPs respectively.
-
-[ST's flower benchmarks](https://github.com/STMicroelectronics/stm32ai-modelzoo/blob/v4.1.0/image_classification/mobilenetv1/README.md) use an STM32H7 at 400 MHz. The same weights can need over four times the RAM at higher resolution.
-
-| Input and width | Weight flash | Inference RAM | Time per image |
-| --- | ---: | ---: | ---: |
-| Presence · 96×96 · 0.25× | 215 KiB | 64 KiB | 31 ms |
-| More detail · 224×224 · 0.25× | 215 KiB | 272 KiB | 166 ms |
-| Species crop · 224×224 · 0.5× | 813 KiB | 457 KiB | 478 ms |
-
-Replay the same bursts with inference off and on. Check free memory, latency, energy and failed saves.
+- **Desktop compute** — [RT-DETR](https://github.com/lyuwenyu/RT-DETR) reports 60 GFLOPs at 640×640. The [BioCLIP 2 image encoder](https://huggingface.co/imageomics/bioclip-2/blob/main/open_clip_config.json) costs roughly 162 GFLOPs at 224×224.
+- **Reference only** — [ST's 224×224 MobileNet V1 at half width](https://github.com/STMicroelectronics/stm32ai-modelzoo/blob/v4.1.0/image_classification/mobilenetv1/README.md) used 813 KiB of weight flash, 457 KiB of inference RAM and 478 ms per flower image on an STM32H7. Measure RAM, latency, energy and failed saves on the XIAO with inference off and on.
 
 </details>
 
@@ -332,39 +324,37 @@ Replay the same bursts with inference off and on. Check free memory, latency, en
 
 - **RT-DETR R18** — Yes, without retraining. Include [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0), keep applicable notices and mark modified files.
 - **BioCLIP 2** — Yes, without retraining. Include the copyright notice and [MIT license](https://opensource.org/license/mit).
-- **BirdClass-NA** — Its code is Apache 2.0. Its [CC BY-NC 4.0 weights](https://creativecommons.org/licenses/by-nc/4.0/legalcode.en) remain noncommercial after fine-tuning. Without separate rights, exclude its weights and predictions from the product and [student training](DATA.md#teacher-predictions).
+- **[BirdClass-NA](https://huggingface.co/houlette/birdclass-na)** — Benchmark only ([349 MB](https://huggingface.co/houlette/birdclass-na/tree/main), ≈40× flash). Its [CC BY-NC 4.0 weights](https://creativecommons.org/licenses/by-nc/4.0/legalcode.en) remain noncommercial after fine-tuning. Without separate rights, exclude its weights and predictions from the product and [student training](DATA.md#teacher-predictions).
 - **Students** — Verify the starting weights, training data and runtime licenses before shipping.
 
 </details>
 
 #### How the students learn
 
-During review, check which birds are inside the feeder region. The owner can add a missed box, remove a false detection or leave a species unknown.
+Review the full frame before making crops. Correct missed, duplicate or misplaced boxes and check predicted empty frames.
 
 ```mermaid
 flowchart TD
     F["Saved frame"] --> D["RT-DETR R18"]
     D --> R["Review boxes and misses"]
-    R -->|Bird or no bird| P["Presence student"]
+    R -->|Reviewed frames and boxes| P["Detection student"]
     R -->|One crop per bird| B["BioCLIP 2"]
     B --> S["Review top three"]
     S -->|Confirmed or corrected| C["Species student"]
     S -->|Unsure| U["Species unknown"]
 ```
 
-- **Presence student** — train on the full feeder region, including clear negatives. A missing box leaves presence unresolved until review. Sample frames even when the detector finds nothing.
-- **Species student** — train on individual bird crops. If two birds share a frame, the owner can identify one and leave the other unknown. The tracker still sees one occupied feeder.
-- **Release separately** — each student goes through [model promotion](#user-content-model-promotion) for its own task. Only the active presence model feeds the occupancy tracker. Desktop suggestions never change a visit or install a model.
-
-**Example** — RT-DETR misses a backlit bird. The owner marks the frame present and draws a box. If the markings are too dark to identify, the frame still teaches presence and the crop stays out of species training. See [teacher predictions and corrections](DATA.md#teacher-predictions).
+- **Detection** — Train on [reviewed bird boxes and clear negatives](DATA.md#detection-labels). A confirmed box counts even if the species is unknown.
+- **Species** — Use only identified crops for the baseline. Keep [teacher suggestions and owner corrections](DATA.md#teacher-predictions) separate.
+- **Release** — The owner [approves each student](#user-content-model-promotion) independently.
 
 [↑ Back to overview](#overview)
 
 ### From mistakes to a candidate
 
-1. **Find misses and false alarms.** Prioritize uncertain frames and disagreements about the feeder region. Randomly sample confident detections and predicted empties to catch mistakes both models share.
-2. **Build a versioned dataset.** Start with [owner-confirmed presence labels](DATA.md#presence-labels), including clear negatives. Mix old and new conditions. Keep each visit in one split.
-3. **Train a candidate.** When new labels cover a recurring mistake or a new condition, train a candidate on the development computer. Tune its thresholds on validation data. Freeze the model, preprocessing and thresholds together.
+1. **Find mistakes.** Review uncertain frames. Sample confident detections and predicted empties to catch errors both detector versions share.
+2. **Build a versioned dataset.** Begin with owner-reviewed examples. Keep each visit in one split. Test pseudo-labels separately after spot checks.
+3. **Train a candidate.** Mix earlier and recent conditions. Tune thresholds on validation data. Freeze the model, preprocessing and thresholds together.
 4. **Compare versions.** Replay the same [held-out sequences](DATA.md#how-to-split-and-protect-the-data) through both versions. Keep the occupancy rules fixed. Count visits missed between bursts separately from birds missed in saved frames.
 
 <a name="user-content-model-promotion"></a>
@@ -388,7 +378,7 @@ flowchart TD
 
 #### What the owner compares
 
-- **Detection quality** — require a minimum recall and a measurable gain over the active version. Cap false positives and unclear results.
+- **Quality** — Set task-specific limits and require a measurable gain. For detection, check recall, false positives and unclear results.
 - **Coverage** — require enough independent visits or recording days to support the comparison. Show errors by condition so gains in daylight cannot hide regressions in glare or winter light.
 - **Device fit** — test the packaged model on the target hardware. Compare latency, peak memory, dropped frames and failed saves against the capture budget.
 - **First release** — with no active model to beat, use the absolute quality and hardware limits. The owner reviews the results and approves the baseline.
@@ -402,9 +392,9 @@ flowchart TD
 
 #### Worked example
 
-**Illustrative numbers only.** Suppose the candidate must reach 95% recall, gain at least 2 percentage points over the active model and flag at most 2% of clear empty frames. All three models see the same 200 bird frames and 1,000 empty frames.
+**Illustrative frame-level check.** Suppose the detector must reach 95% recall, gain at least 2 percentage points over the active model and flag at most 2% of clear empty frames. All three see the same 200 bird frames and 1,000 empty frames.
 
-| Model | Birds detected | False positives | Decision |
+| Model | Bird frames found | False positives | Decision |
 | --- | --- | --- | --- |
 | Active v1 | 190/200 (95%) | 10/1,000 (1%) | Baseline |
 | Candidate v2 | 198/200 (99%) | 31/1,000 (3.1%) | Reject. Too many false alarms. |
@@ -416,16 +406,16 @@ A positive frame marked unclear counts as a miss. Check the rate of unclear resu
 
 ### Separate model decisions
 
-- **Presence** — compare recall and false positives. Once visits are available, also check missed, split and merged visits.
+- **Detection** — compare box precision and recall against reviewed boxes. Also check missed, split and merged visits.
 - **Species** — compare per-species results on identified birds. A species release updates only the species model.
-- **Individual tracking, later** — if a learned component is added, test it on labeled sequences for identity switches, broken tracks and birds that overlap. Release it separately.
+- **Tracking, later** — check for switched or broken tracks when birds overlap.
 
 <a name="user-content-species-identification"></a>
 
 ### Species identification
 
 1. **Select the clearest views.** Favor sharp, well-exposed photos that show the bird's markings. Skip near-duplicates. Keep another view when it shows a different bird or a useful angle.
-2. **Predict the species** for each selected photo or bird crop. Keep the model version, prediction and confidence score together. Never apply one label to the whole burst.
+2. **Predict the species** for each selected bird crop. Keep the model version, prediction and confidence score together. Never apply one label to the whole burst.
 3. **Check for disagreement.** If different views of the same bird yield conflicting predictions, send them to the owner together, even if the scores are high.
 
 ```mermaid
@@ -452,11 +442,11 @@ Species predictions and corrections never decide when a visit starts or ends.
 
 ### When to try knowledge distillation
 
-Test whether the species student benefits from the teacher's full ranking. For example, BioCLIP 2 might favor a house finch while also giving a purple finch a high score.
+Test each student separately. For detection, match teacher and student boxes on the same frame before comparing their scores. For species, compare rankings on the same crop.
 
-1. **Use the same reviewed crops.** Keep the student architecture, human labels, training settings and data splits fixed. Align the species lists and [record the teacher scores](DATA.md#teacher-predictions).
-2. **Change one thing.** Train one student with human labels alone. Add BioCLIP 2's score distribution as a second training signal for the other. Keep the experiment with extra model-labeled photos separate.
-3. **Check the gain.** Compare both students on the same human-labeled visits held out of training. Inspect errors by species. The better student still needs to pass the release checks and receive owner approval.
+1. **Hold the baseline fixed.** Use the same reviewed data, student architecture, training settings and splits. [Record the teacher signal](DATA.md#teacher-predictions).
+2. **Change one thing.** Add the teacher's scores to the human labels. Keep the experiment with extra model-labeled photos separate.
+3. **Check the gain.** Compare box quality or per-species errors on the same held-out visits. The winner still needs release checks and owner approval.
 
 [↑ Back to overview](#overview)
 
