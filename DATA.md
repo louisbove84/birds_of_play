@@ -116,11 +116,24 @@ The [synthetic recording](tests/fixtures/activity.json) uses a **500 ms** confir
 
 ## Later review and identification
 
-The [review workflow](ARCHITECTURE.md#species-identification) applies to selected photos after capture. It leaves the version 1 burst record unchanged.
+Keep [presence inference](ARCHITECTURE.md#3-bird-presence) and [species review](ARCHITECTURE.md#species-identification) separate. Both happen after capture and leave the version 1 burst record unchanged.
 
 - **Source** — identify the device, event and photo filename. If a frame contains several birds, identify the crop for each prediction or leave the species unresolved.
-- **Prediction** — preserve the model version, proposed species, confidence score and reason the example was selected.
+- **Prediction** — record the task, active or candidate version, crop and preprocessing settings, raw score, decision rule, result and reason for review. Keep outputs from different versions separate so the same photo can be scored again.
 - **Owner review** — record each confirmation, correction or withdrawal as a revision. Use the latest decision in the next dataset. Keep the original prediction for comparison.
+
+### Presence labels
+
+| What the owner sees | Presence training | Species training |
+| --- | --- | --- |
+| Bird visible, species known | Positive | Use the reviewed species for that bird. |
+| Bird visible, species unknown | Positive | Leave the species unresolved. |
+| Clear view with no bird, including a squirrel alone | Negative | Exclude. |
+| Glare or obstruction prevents a decision | Keep for uncertainty checks. | Exclude. |
+
+Record a missing frame as a capture failure. Keep missing files and unreviewed predictions out of the human-labeled set.
+
+### Species labels
 
 | Current status | Use for species training |
 | --- | --- |
@@ -131,18 +144,36 @@ The [review workflow](ARCHITECTURE.md#species-identification) applies to selecte
 
 ## Optional training export
 
-This section applies when species identification is introduced.
+The same read-only export supports presence learning first and species learning later.
 
 ### What to copy
 
 - When export is enabled, pull metadata and label changes daily.
-- Copy the selected views for review, corrections and model candidates. Include unusual sightings, false detections and a random sample of ordinary bursts.
+- Copy selected views, review revisions and model candidates. Include errors, unusual sightings and a random sample of ordinary bursts **including predicted empties**. A gallery of detected birds alone would hide misses.
 - Record the sampling rule and which images were retrieved.
 - Mark each missing image explicitly and exclude it from training.
 
 ### How to split and protect the data
 
 - Keep each burst, its crops and adjacent bursts together. Once visits are available, keep the entire visit in one split. Remove near-duplicates across splits.
-- Reserve whole days and, when available, other sites for evaluation. Use human-verified species labels for scoring. Keep the final test set out of spot checks, threshold selection and training.
+- Mix earlier and recent conditions in training so new observations do not crowd out prior examples. Keep a separate validation split for choosing decision thresholds.
+- Compare versions on the same human-reviewed recordings from held-out days and, when available, other sites. Include recent conditions and older cases such as backlit birds. Keep this release set separate from the error samples selected for training.
+- Refresh the release set as new days are reviewed. Reserve a separate final test set for independent evaluation. Keep the final test set out of spot checks, threshold selection and training.
 - For each training run, record the examples, label sources and review revisions used. Count a corrected photo once under its updated label.
 - Keep raw household images, pairing information and device logs outside Git. Use synthetic fixtures for review.
+
+## Model release record
+
+For each [promotion decision](ARCHITECTURE.md#model-promotion), keep enough evidence to reproduce the comparison and restore the previous version. Store this history alongside the training runs, outside the camera's burst records.
+
+| Record | What to keep |
+| --- | --- |
+| Models | Task, active and candidate versions, artifact digests, input format, preprocessing and decision thresholds |
+| Run | Code revision, data and label versions, split membership, training settings and target hardware |
+| Comparison | Limits set before testing, sample counts, missed birds, false alarms, unclear results, errors by condition, latency, memory and capture failures for both versions |
+| Decision | Checks passed, failed or incomplete. Record the owner's decision, time and reason against the exact versions compared. |
+| Installation | Target device, package actually loaded, activation result and time, last working version and any later rollback |
+
+**Approval and activation are separate events.** Until the owner approves the comparison and the package loads successfully, the previous model stays active. A rollback needs its own comparison and approval.
+
+Retain rejected comparisons and link later corrections to the version that made the prediction. This lets the next training run target a known failure.

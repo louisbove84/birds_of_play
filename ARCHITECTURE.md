@@ -4,9 +4,9 @@
 
 - **Working today** — the [optional desktop replay](DATA.md#optional-desktop-replay) groups synthetic motion hits into intervals. It runs separately from the camera.
 - **Build first** — save a burst and reopen it after a restart. See the [indoor MVP](PLAN.md#indoor-mvp).
-- **Add later** — check saved images for birds, count visits and follow individual birds.
+- **Add later** — run the active presence model on saved frames, count visits and use reviewed mistakes to train the next version.
 
-**Solid arrows** show the first capture and storage path. **Dotted arrows** show later capabilities. The numbers match the sections below.
+**Solid arrows** show the indoor MVP. **Dotted arrows** show later capabilities. Follow the loop from **5** back to **3** to see how the owner approves a better presence model. [Species identification](#species-identification) has a separate review flow.
 
 ```mermaid
 flowchart TD
@@ -17,32 +17,32 @@ flowchart TD
         J["Save JPEGs"] --> S["Publish event.json"]
     end
     subgraph analysis["3. Bird presence"]
-        D["Check feeder region"]
+        D["Feeder crop"] -.-> A["Active model inference"]
+        A -.-> P["Presence decision"]
     end
     subgraph visits["4. Visit tracking"]
         O["Occupancy tracker"] -.-> V["Visit manager"]
         V -.-> T["Bird tracker"]
     end
     subgraph review["5. Review and learning"]
-        M["Species model"] -.-> R["Local gallery"]
-        R -.-> L["Owner review"]
-        L -.-> X["Optional export"]
-        M -.-> X
+        R["Review and label"] -.-> C["Train candidate"]
+        C -.-> E["Compare models"]
+        E -.->|Checks pass| G["Owner approval"]
     end
     B --> J
     S -.-> D
-    D -.-> O
-    S -.-> M
-    S -.-> R
+    P -.-> O
+    P -.-> R
+    G -.->|Replace model| A
 ```
 
 | Part | Question it answers |
 | --- | --- |
 | [1. Image capture](#1-image-capture) | What starts a burst? |
 | [2. Local storage](#2-local-storage) | Can we reopen the photos after a restart? |
-| [3. Bird presence](#3-bird-presence) | Is a bird visible in the feeder region? |
+| [3. Bird presence](#3-bird-presence) | How does the active model decide whether a bird is present? |
 | [4. Visit tracking](#4-visit-tracking) | Is this still the same visit? |
-| [5. Review and learning](#5-review-and-learning) | Which photos can help train the species model? |
+| [5. Review and learning](#5-review-and-learning) | When does a trained model replace the active version? |
 
 ## 1. Image capture
 
@@ -108,23 +108,29 @@ Use the [window trial](https://github.com/louisbove84/birds_of_play/issues/7) to
 
 ## 3. Bird presence
 
-Once storage works, inspect the saved frames in order. This can start on a development computer without changing how the camera captures a burst.
+**Is a bird visible in the feeder region?** The active presence model answers this for each frame. Start by replaying saved images on the development computer. Move inference onto the camera only after measuring speed, memory use and the effect on capture.
 
-- **Present** — a bird is visible in the feeder region.
-- **Empty** — the feeder is clearly visible and unoccupied.
-- **Unclear** — the view is obstructed, missing or too poor to decide.
+1. **Prepare the input.** Read the saved JPEGs in capture order. Crop the feeder region, resize and normalize it using the active model's settings.
+2. **Run inference.** The classifier returns a bird score. On a clear image, compare it with two thresholds chosen on validation data.
+3. **Route the result.** Send the observation to the occupancy tracker. Log the [model version, score and decision](DATA.md#later-review-and-identification) for review. Only the active model updates visit state.
 
-These observations feed the occupancy tracker. One burst may show a bird arriving or leaving. Keep the order of the observations within a burst.
+| Observation | Evidence | Tracker action |
+| --- | --- | --- |
+| Present | Clear view, score at or above the upper threshold | Confirm arrival or continue a visit. |
+| Empty | Clear view, score at or below the lower threshold | Accumulate evidence of departure. |
+| Unclear | Score between thresholds, blocked view, missing frame or inference failure | Keep any open visit and reset the empty timer. |
 
-A bird can sit still, two birds can move together and a reflection can look like motion. Use the images to judge presence.
+The timer keeps capturing even if inference fails. A bird can be present without a species label. A presence score alone cannot tell two birds apart.
+
+The [promotion process](#model-promotion) replaces the active classifier and its settings together. The next inference uses the new version without changing the camera timer or the tracker rules.
 
 ## 4. Visit tracking
 
 **Count one visit from confirmed arrival until the feeder is confirmed empty.** A second bird joining the first keeps the same visit open.
 
-- **Occupancy tracker** — check whether the feeder is occupied, empty or unclear.
+- **Occupancy tracker** — combine successive presence decisions to confirm arrival and departure.
 - **Visit manager** — open and close visits and link any photo bursts to the current visit.
-- **Bird tracker, later** — follow each visible bird through successive frames within that visit.
+- **Bird tracker, later** — use individual bird locations across frames to follow separate paths. The first occupancy tracker uses rules and has no model weights to replace.
 
 ### Occupancy tracker
 
@@ -184,7 +190,63 @@ flowchart TD
 
 ## 5. Review and learning
 
-**Collect candidates continuously. Train and evaluate in separate runs.** These features come after the indoor MVP. The camera can keep saving bursts offline while photos wait for review.
+**Continual learning starts with bird presence.** The camera keeps capturing while the development computer learns from batches of reviewed examples. A score helps classify one photo. A comparison across many photos helps the owner decide whether to replace the model.
+
+### From mistakes to a candidate
+
+1. **Find misses and false alarms.** Review uncertain frames and sample both confident detections and predicted empties at random. This catches errors such as a backlit bird classified as an empty feeder.
+2. **Build a versioned dataset.** Start with [owner-confirmed presence labels](DATA.md#presence-labels), including clear negatives. Mix old and new conditions. Keep each visit in one split.
+3. **Train a candidate.** When new labels cover a recurring mistake or a new condition, train a candidate on the development computer. Tune its thresholds on validation data. Freeze the model, preprocessing and thresholds together.
+4. **Compare versions.** Replay the same [held-out sequences](DATA.md#how-to-split-and-protect-the-data) through both versions. Keep the occupancy rules fixed. Count visits missed between bursts separately from birds missed in saved frames.
+
+### Model promotion
+
+**Every replacement needs owner approval.** Set the [release criteria](DATA.md#model-release-record) before testing. A passing candidate goes to the owner for comparison with the active version. Failed checks, missing evidence or a pending decision leave the active version in place.
+
+```mermaid
+flowchart TD
+    E["Test both versions"] --> G{"All checks pass?"}
+    G -->|No| K["Keep active version"]
+    G -->|Yes| R["Review comparison"]
+    R --> O{"Owner approves?"}
+    O -->|No or pending| K
+    O -->|Yes| A["Install approved model"]
+    A --> M["Monitor results"]
+    M -->|Regression| B["Request rollback"]
+    M -->|New examples| N["Return to review"]
+```
+
+#### What the owner compares
+
+- **Detection quality** — require a minimum recall and a measurable gain over the active version. Cap false positives and unclear results.
+- **Coverage** — require enough independent visits or recording days to support the comparison. Show errors by condition so gains in daylight cannot hide regressions in glare or winter light.
+- **Device fit** — test the packaged model on the target hardware. Compare latency, peak memory, dropped frames and failed saves against the capture budget.
+- **First release** — with no active model to beat, use the absolute quality and hardware limits. The owner reviews the results and approves the baseline.
+
+#### How the model changes
+
+1. **Approve the exact version.** The owner reviews the comparison and approves the tested package. A changed package or baseline requires a fresh comparison and approval.
+2. **Install locally.** The owner transfers the package during local maintenance. Verify its digest against the approved record and test loading it. If either check fails, keep the current version. Switch between bursts once any open visit closes. Retain the last working package locally.
+3. **Check live results.** Sample new predictions for mistakes and watch inference failures and capture delays. If inference breaks, report unclear observations and keep saving bursts.
+4. **Roll back with approval.** Show the regression alongside the previous version's results. Restore that version only after the owner approves. Record the reason and return the failure cases to review.
+
+#### Worked example
+
+**Illustrative numbers only.** Suppose the candidate must reach 95% recall, gain at least 2 percentage points over the active model and flag at most 2% of clear empty frames. All three models see the same 200 bird frames and 1,000 empty frames.
+
+| Model | Birds detected | False positives | Decision |
+| --- | --- | --- | --- |
+| Active v1 | 190/200 (95%) | 10/1,000 (1%) | Baseline |
+| Candidate v2 | 198/200 (99%) | 31/1,000 (3.1%) | Reject. Too many false alarms. |
+| Candidate v3 | 196/200 (98%) | 8/1,000 (0.8%) | Pass these three checks. Await remaining checks and owner approval. |
+
+A positive frame marked unclear counts as a miss. Check the rate of unclear results on empty frames too, so a model cannot hide false alarms by withholding every decision. Set real limits from labeled footage and hardware measurements.
+
+### Separate model decisions
+
+- **Presence** — compare recall and false positives. Once visits are available, also check missed, split and merged visits.
+- **Species** — compare per-species results on identified birds. A species release updates only the species model.
+- **Individual tracking, later** — if a learned component is added, test it on labeled sequences for identity switches, broken tracks and birds that overlap. Release it separately.
 
 ### Species identification
 
@@ -206,7 +268,7 @@ flowchart TD
 
 Species predictions and corrections never decide when a visit starts or ends.
 
-### When a photo can enter training
+### When a photo can enter species training
 
 1. **Start with human labels.** Train the first baseline using only species labels the owner confirmed or corrected. Low-confidence photos wait for review. High-confidence guesses stay in a separate candidate pool.
 2. **Spot-check the candidates.** Randomly sample across predicted species, lighting and model versions. Measure how often the owner agrees at each score range before choosing a confidence threshold. Keep unproven groups out of training.
@@ -230,12 +292,12 @@ A sleeping camera cannot answer web requests.
 
 - Show the last sync time and next planned session on the paired client.
 - Allow manual wake for maintenance.
-- Test rollback before unattended firmware or model updates.
+- Test firmware rollback and recovery from interrupted model transfers.
 
 ### Access and feedback
 
 - **Authenticated users** can view photos and live video.
-- **Only the owner** can approve local pairing, correct labels, change settings and authorize exports.
+- **Only the owner** can approve local pairing, correct labels, change settings, authorize exports and install or restore a model.
 - **The training computer** can pull approved data. It cannot write labels or install models.
 
 Avoid public routes, shared default credentials and automatic uploads.
