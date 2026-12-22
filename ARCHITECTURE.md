@@ -1,10 +1,40 @@
 # Birds of Play architecture
 
-**The first working camera should wake, take a burst and save it.** It can do all three before we add motion detection, bird recognition or tracking.
+**Build first** — capture a burst on a timer and save it locally. Parts 1 and 2 cover the [indoor MVP](PLAN.md#indoor-mvp). Parts 3–5 come later.
 
-- **Working today** — the [optional desktop replay](DATA.md#optional-desktop-replay) groups synthetic motion hits into intervals. It runs separately from the camera.
-- **Build first** — save a burst and reopen it after a restart. See the [indoor MVP](PLAN.md#indoor-mvp).
-- **Add later** — run the active presence model on saved frames, count visits and use reviewed mistakes to train the next version.
+## Overview
+
+Choose a part in the map, then open its arrow for details.
+
+<table>
+  <tr>
+    <td colspan="2" align="center">
+      <a href="#1-image-capture"><strong>1. Image capture</strong><br>Timer → photo burst</a>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
+      <a href="#2-local-storage">↓ <strong>2. Local storage</strong><br>JPEGs + event.json</a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="#3-bird-presence">↓ <strong>3. Bird presence</strong><br>Score each frame</a>
+    </td>
+    <td rowspan="2" align="center">
+      <a href="#5-review-and-learning">↓ <strong>5. Review and learning</strong><br>Label → train → compare</a><br><br>
+      <a href="#3-bird-presence">↩ Update 3 after approval</a>
+    </td>
+  </tr>
+  <tr>
+    <td align="center">
+      <a href="#4-visit-tracking">↓ <strong>4. Visit tracking</strong><br>Group sightings into visits</a>
+    </td>
+  </tr>
+</table>
+
+<details>
+<summary><strong>Full architecture diagram</strong> · See the components and feedback loop</summary>
 
 **Solid arrows** show the indoor MVP. **Dotted arrows** show later capabilities. The loop from **5** to **3** improves bird presence. See [desktop teachers and student models](#desktop-teachers-and-student-models) for the separate species path.
 
@@ -38,15 +68,20 @@ flowchart TD
     G -.->|Replace model| A
 ```
 
-| Part | Question it answers |
-| --- | --- |
-| [1. Image capture](#1-image-capture) | What starts a burst? |
-| [2. Local storage](#2-local-storage) | Can we reopen the photos after a restart? |
-| [3. Bird presence](#3-bird-presence) | How does the active model decide whether a bird is present? |
-| [4. Visit tracking](#4-visit-tracking) | Is this still the same visit? |
-| [5. Review and learning](#5-review-and-learning) | When does a trained model replace the active version? |
+[1. Image capture](#1-image-capture) · [2. Local storage](#2-local-storage) · [3. Bird presence](#3-bird-presence) · [4. Visit tracking](#4-visit-tracking) · [5. Review and learning](#5-review-and-learning)
+
+[↑ Back to overview](#overview)
+
+</details>
+
+**Working today** — the [desktop replay](DATA.md#optional-desktop-replay) groups synthetic motion hits separately from camera capture.
 
 ## 1. Image capture
+
+<details>
+<summary>What starts a burst?</summary>
+
+[↑ Back to overview](#overview)
 
 ### Timer-triggered bursts
 
@@ -74,7 +109,16 @@ Use the [window trial](https://github.com/louisbove84/birds_of_play/issues/7) to
 - **Optional motion filter** — if empty bursts use too much storage, compare a frame check against timer capture. Measure missed arrivals as well as writes avoided.
 - **Outdoor camera** — try a passive infrared (PIR) sensor to wake the camera for a burst. Camera detection remains the fallback.
 
+[↑ Back to overview](#overview)
+
+</details>
+
 ## 2. Local storage
+
+<details>
+<summary>How do we save a burst and recover it after a restart?</summary>
+
+[↑ Back to overview](#overview)
 
 ### Storage and recovery
 
@@ -101,6 +145,8 @@ Use the [window trial](https://github.com/louisbove84/birds_of_play/issues/7) to
 - **Camera or card initialization failure.** Retry with bounded backoff. If retries fail, show degraded status and the last successful save.
 - **Stalls.** Use a watchdog.
 
+[↑ Back to overview](#overview)
+
 ### Configuration and diagnostics
 
 - **Settings** — version the burst interval, burst size and retention settings. Version the feeder region and any detection thresholds when those features are enabled. Keep the last working configuration if a change is invalid.
@@ -108,7 +154,16 @@ Use the [window trial](https://github.com/louisbove84/birds_of_play/issues/7) to
 - **Capture health** — show the last capture, dropped frames and failed writes.
 - **Logs** — keep secrets and photo contents out.
 
+[↑ Back to overview](#overview)
+
+</details>
+
 ## 3. Bird presence
+
+<details>
+<summary>How does the model decide whether a bird is present?</summary>
+
+[↑ Back to overview](#overview)
 
 **Is a bird visible in the feeder region?** The active presence model answers this for each frame. Start by replaying saved images on the development computer. Move inference onto the camera only after measuring speed, memory use and the effect on capture.
 
@@ -126,7 +181,16 @@ The timer keeps capturing even if inference fails. A bird can be present without
 
 The [promotion process](#model-promotion) replaces the active classifier and its settings together. The next inference uses the new version without changing the camera timer or the tracker rules.
 
+[↑ Back to overview](#overview)
+
+</details>
+
 ## 4. Visit tracking
+
+<details>
+<summary>When does a visit start and end?</summary>
+
+[↑ Back to overview](#overview)
 
 **Count one visit from confirmed arrival until the feeder is confirmed empty.** A second bird joining the first keeps the same visit open.
 
@@ -153,6 +217,8 @@ flowchart TD
 - **Occupied** — reset the empty timer. Link the arrival burst, if available, and any new bursts to the same visit.
 - **Unclear or missing frame** — keep the visit open. Discard any partial run of empty observations.
 - **Empty** — require consecutive clear observations before closing. Use labeled footage to tune how long the feeder must remain visibly empty.
+
+[↑ Back to overview](#overview)
 
 ### Visit, track and bird IDs
 
@@ -190,7 +256,16 @@ flowchart TD
 - An obstruction can split one bird’s path into multiple tracks.
 - Report visits and tracks separately from unique birds.
 
+[↑ Back to overview](#overview)
+
+</details>
+
 ## 5. Review and learning
+
+<details>
+<summary>How do reviewed photos improve the next model?</summary>
+
+[↑ Back to overview](#overview)
 
 **Continual learning starts with saved photos.** The development computer can suggest labels before the camera has a model. Once a presence model is active, compare its decisions with those suggestions to find mistakes. Capture never waits for the computer.
 
@@ -222,6 +297,8 @@ flowchart TD
 - **Release separately** — each student goes through [model promotion](#model-promotion) for its own task. Only the active presence model feeds the occupancy tracker. Desktop suggestions never change a visit or install a model.
 
 **Example** — RT-DETR misses a backlit bird. The owner marks the frame present and draws a box. If the markings are too dark to identify, the frame still teaches presence and the crop stays out of species training. See [teacher predictions and corrections](DATA.md#teacher-predictions).
+
+[↑ Back to overview](#overview)
 
 ### From mistakes to a candidate
 
@@ -273,6 +350,8 @@ flowchart TD
 
 A positive frame marked unclear counts as a miss. Check the rate of unclear results on empty frames too, so a model cannot hide false alarms by withholding every decision. Set real limits from labeled footage and hardware measurements.
 
+[↑ Back to overview](#overview)
+
 ### Separate model decisions
 
 - **Presence** — compare recall and false positives. Once visits are available, also check missed, split and merged visits.
@@ -312,6 +391,8 @@ Test whether the species student benefits from the teacher's full ranking. For e
 1. **Use the same reviewed crops.** Keep the student architecture, human labels, training settings and data splits fixed. Align the species lists and [record the teacher scores](DATA.md#teacher-predictions).
 2. **Change one thing.** Train one student with human labels alone. Add BioCLIP 2's score distribution as a second training signal for the other. Keep the experiment with extra model-labeled photos separate.
 3. **Check the gain.** Compare both students on the same human-labeled visits held out of training. Inspect errors by species. The better student still needs to pass the release checks and receive owner approval.
+
+[↑ Back to overview](#overview)
 
 ### Serve and power
 
@@ -364,3 +445,7 @@ flowchart TD
 4. After confirming the export, the owner can release pinned items.
 
 If the client misses a window, retry without duplicating data.
+
+[↑ Back to overview](#overview)
+
+</details>
