@@ -1,6 +1,81 @@
 # Activity data
 
+The indoor camera will save **one set of JPEGs and one JSON record per burst**. The record can describe an empty feeder. Counting visits requires further observations.
+
+| Term | How to read it |
+| --- | --- |
+| **Saved event** | One completed photo burst, identified by `event_id` |
+| **Motion event** | A group of nearby motion hits in the optional [desktop replay](#timing-input) |
+| **Visit** | Continuous feeder occupancy, inferred later from images |
+
+## Proposed on-device record
+
+- Write `events/<device_id>/<event_id>/event.json` alongside the JPEGs.
+- Keep event IDs unique across boots, even when the clock is unset.
+- List photos in capture order using relative filenames within the event directory.
+
+### Synthetic example of a completed event
+
+A timer triggered this burst. No motion detector ran, so the detector and motion timestamps are `null`. The example uses the first usable photo for the preview. It requires no image ranking model.
+
+```json
+{
+  "schema_version": 1,
+  "device_id": "window-01",
+  "event_id": "boot17-0042",
+  "boot_id": "boot17",
+  "first_hit_ms": null,
+  "last_hit_ms": null,
+  "start_utc": null,
+  "clock_status": "unsynced",
+  "trigger": "timer",
+  "detector": null,
+  "config_version": "window-v1",
+  "firmware_version": "prototype-1",
+  "photos": ["0001.jpg", "0002.jpg"],
+  "best_photo": "0001.jpg",
+  "model_version": null,
+  "prediction": null,
+  "review": null
+}
+```
+
+### Validate the record
+
+- **Time.** Use UTC with a `Z` suffix when synchronized. Otherwise leave `start_utc` null. Use the boot and event IDs to distinguish unsynchronized bursts.
+- **Motion.** Populate `first_hit_ms` and `last_hit_ms` only for observed motion hits. Never substitute wake or photo times.
+- **Photos.** Require at least one valid image. Check that `best_photo` appears in `photos`. Derive the image count from that list.
+- **Configuration.** Keep a copy of the settings for each recorded version.
+- **Schema.** Keep version 1 readable as fields evolve. Flag unsupported major versions and leave their files intact.
+
+## Events and visits
+
+**Several bursts can belong to one visit.** A motionless bird can appear in several bursts without generating a single motion hit.
+
+The same distinction applies to motion replay. In the [worked example](#worked-example), the gap from 3,200 to 6,200 ms closes the first event. The hit log alone cannot tell us whether the feeder emptied.
+
+- If images show a bird stayed through the gap, both events belong to the same visit.
+- If images confirm an empty feeder followed by a new arrival, a new visit begins.
+- If only hit times are available, report the event count and leave the visit count unknown.
+
+### Tracking identifiers
+
+The [tracking design](ARCHITECTURE.md#visit-track-and-bird-ids) adds identifiers in stages. The proposed version 1 record has no tracking fields.
+
+| Identifier | What it links | Availability |
+| --- | --- | --- |
+| `event_id` | One saved burst and its photos | Version 1 event record |
+| `visit_id` | Activity during one continuous period of occupancy | First tracking milestone |
+| `track_id` | Sightings along one bird’s path within a visit | Later tracking milestone |
+| `bird_id` | Tracks attributed to the same individual across visits | Future research, optional |
+
+- A track’s first and last sightings can differ from the burst boundaries and any motion timestamps.
+- The example record has no frame timestamps. Measure elapsed time from timed observations when adding tracking. Leave gaps and durations unknown if the timestamps are missing.
+- Treat missing tracking IDs as unknown. Never substitute `event_id` for `visit_id` or count distinct tracks as unique birds.
+
 ## Timing input
+
+This optional replay works without a camera. Its input is a log of motion hits, separate from the `event.json` saved for a burst.
 
 - Supply one JSON object per recording, covering **one device and one boot**.
 - Start a new recording after each reset.
@@ -25,66 +100,7 @@ The [synthetic recording](tests/fixtures/activity.json) uses a **500 ms** confir
 
 The [grouping rules](ARCHITECTURE.md#event-management) yield **1,000–3,200 ms** and **6,200–6,500 ms**, including both endpoints. Replay returns only times, with no photos or species labels.
 
-## Events and visits
-
-**Two motion events can belong to one feeder visit.** In the [worked example](#worked-example), the gap from 3,200 to 6,200 ms closes the first event. The hit log alone cannot tell us whether the feeder emptied.
-
-- If images show a bird stayed through the gap, both events belong to the same visit.
-- If images confirm an empty feeder followed by a new arrival, a new visit begins.
-- If only hit times are available, report the event count and leave the visit count unknown.
-
-### Tracking identifiers
-
-The [tracking design](ARCHITECTURE.md#visit-track-and-bird-ids) adds identifiers in stages. The version 1 event record below remains unchanged.
-
-| Identifier | What it links | Availability |
-| --- | --- | --- |
-| `event_id` | One motion event and its saved photos | Version 1 event record |
-| `visit_id` | Activity during one continuous period of occupancy | First tracking milestone |
-| `track_id` | Sightings along one bird’s path within a visit | Later tracking milestone |
-| `bird_id` | Tracks attributed to the same individual across visits | Future research, optional |
-
-- Keep `first_hit_ms` and `last_hit_ms` tied to motion. A track’s first and last sightings can differ from these times.
-- Treat missing tracking IDs as unknown. Never substitute `event_id` for `visit_id` or count distinct tracks as unique birds.
-
-## Proposed on-device record
-
-- Write `events/<device_id>/<event_id>/event.json` alongside the JPEGs.
-- Keep event IDs unique across boots, even when the clock is unset.
-- Use relative filenames within the event directory.
-
-### Synthetic example of a completed event
-
-```json
-{
-  "schema_version": 1,
-  "device_id": "window-01",
-  "event_id": "boot17-0042",
-  "boot_id": "boot17",
-  "first_hit_ms": 12000,
-  "last_hit_ms": 14600,
-  "start_utc": null,
-  "clock_status": "unsynced",
-  "trigger": "timer",
-  "detector": "frame_difference",
-  "config_version": "window-v1",
-  "firmware_version": "prototype-1",
-  "photos": ["0001.jpg", "0002.jpg"],
-  "best_photo": "0002.jpg",
-  "model_version": null,
-  "prediction": null,
-  "review": null
-}
-```
-
-### Validate the record
-
-- **Time.** Use UTC with a `Z` suffix when synchronized. Otherwise leave `start_utc` null. Derive elapsed time from monotonic hits even if the clock changes.
-- **Photos.** Require at least one valid image. Check that `best_photo` appears in `photos`. Derive the image count from that list.
-- **Configuration.** Keep a copy of the settings for each recorded version.
-- **Schema.** Keep version 1 readable as fields evolve. Flag unsupported major versions and leave their files intact.
-
-### Later review and identification
+## Later review and identification
 
 - Preserve the original model version, prediction and score.
 - Save owner edits as revisions keyed by device and event.

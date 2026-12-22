@@ -16,12 +16,15 @@ For a standalone report, [post a screenshot or plot](../../../AGENTS.md#show-the
 ## Pick the evidence
 
 - **Synthetic hits** — run the [replay commands](../../../README.md#try-the-activity-example) on the same hit log. Compare exact first and last hit times with the [worked example](../../../DATA.md#worked-example) when using the supplied fixture.
-- **Recorded frames** — use an independent reference recording or timed observer log. Replay frames in timestamp order with the same feeder region and settings. Compare hit times before comparing grouped events.
+- **Timer bursts** — check that each completed record reopens with its JPEGs. Compare empty bursts, repeated views, missed arrivals, failed writes and bytes per burst. Count a visit as photographed only if a frame shows the bird.
+- **Recorded frames** — use an independent reference recording or timed observer log. Replay frames in timestamp order with the same feeder region and settings. For optional motion grouping, compare hit times before comparing grouped events.
 
 ## Score observed visits
 
+Use this comparison only when a tracker produces visit intervals. Several timer bursts can show the same visit.
+
 1. Mark presence intervals independently. Include stationary birds, pairs, returns and possible false triggers such as glare, squirrels and moving branches.
-2. Match each reference interval to the earliest unused overlapping event in chronological order. Use each interval and event once at most.
+2. Match each reference interval to the earliest unused overlapping predicted visit in chronological order. Use each interval and prediction once at most.
 3. Count unmatched visits as misses. Flag merged visits. Separate split or duplicate detections from false activations. Recall is undefined with no reference visits.
 4. Report observation hours, visit count, misses, usable photos and false triggers per hour. Retain failure cases for replay. Measure a baseline before proposing targets.
 

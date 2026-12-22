@@ -2,16 +2,20 @@
 
 A local-first camera for watching birds at a backyard feeder through a window.
 
+**First milestone** — wake on a timer, take a short burst and save the JPEGs with one JSON record. Reopen them after a restart. Motion grouping and bird identification can wait.
+
 ## Start here
 
 - **Project scope** — [Indoor MVP and later work](PLAN.md).
 - **Hardware** — [Window trial and results](https://github.com/louisbove84/birds_of_play/issues/7) for when the camera is available.
-- **Camera design** — [Wake, capture and detection](ARCHITECTURE.md#wake-capture-and-detection).
-- **Activity grouping** — [Follow a recording hit by hit](DATA.md#worked-example).
+- **Camera design** — [Follow a burst from wake to storage](ARCHITECTURE.md#1-image-capture).
+- **Saved data** — [Inspect a timer-triggered record](DATA.md#proposed-on-device-record).
 
 ## Try the activity example
 
-The replay works without a camera. Run these commands from the repository root with Python 3.10 or later. No extra packages are needed.
+The existing desktop replay tests [optional motion grouping](DATA.md#worked-example) without a camera. It reads hit times and produces intervals. It does not take or save photos.
+
+Run these commands from the repository root with Python 3.10 or later. No extra packages are needed.
 
 ```sh
 python3 tools/replay.py tests/fixtures/activity.json
