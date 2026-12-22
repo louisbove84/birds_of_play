@@ -42,6 +42,8 @@ opens the disclosure. The matching name also works in plain HTML previews. -->
 
 Read **left to right**. Solid arrows show the indoor MVP. Dotted arrows show later capabilities.
 
+<!-- The invisible gap and margin keep GitHub's zoom controls clear of owner approval. -->
+
 ```mermaid
 flowchart LR
     subgraph camera["1. Image capture"]
@@ -76,6 +78,9 @@ flowchart LR
     storage -.->|Saved photos| review
     analysis -.-> review
     review -.->|Approved model| analysis
+    review ~~~ gap[" "] ~~~ margin[" "]
+    style gap fill:none,stroke:none
+    style margin fill:none,stroke:none
 ```
 
 **Learning loop** — Start with saved photos from **2**. Use predictions from **3** and visits from **4** as they become available. Only an owner-approved model returns from **5** to **3**. See [desktop teachers and student models](#user-content-desktop-teachers-and-student-models) for species identification.
