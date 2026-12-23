@@ -124,8 +124,8 @@ The [synthetic recording](tests/fixtures/activity.json) uses a **500 ms** confir
 | --- | --- |
 | Frame and box | Device, event, photo, crop ID, source coordinates, region, class, score and detector revision. Distinguish zero detections from failed inference. |
 | Track | Visit, track ID, timed sightings, source boxes and selected crops. Flag breaks or suspected switches. |
-| Embedding | Crop ID, encoder revision, preprocessing and vector. Use the same encoder for queries and references. |
-| Match proposal | Query track, gallery revision, ranked candidate IDs, similarity scores, rule version and reason for review or abstention. |
+| Embedding | Crop ID, global vector, encoder revision and preprocessing version. For patch matching, retain grid dimensions, any mask and a pointer to the vectors or source crop. |
+| Match proposal | Query track, gallery revision, shortlisted IDs, global and optional patch scores, final ranking, rule version and reason for fallback, review or abstention. |
 | Owner decision | Confirm, correct, enroll, withdraw or leave unknown. Preserve evidence, time and revision separately from the proposal. |
 | Training | Label source, review revision and teacher signal used. Record matched boxes or crop pairs and loss settings for [distillation](ARCHITECTURE.md#user-content-when-to-try-knowledge-distillation). |
 
@@ -158,7 +158,7 @@ Start supervised training with verified pairs. Only owner-verified examples ente
 
 ### Species labels
 
-Optional species labels belong to individual crops. Preserve suggestions and corrections independently. A confirmed species never supplies an identity label.
+Keep optional BioCLIP 2 predictions per crop, including model version, species names and scores. Record corrections separately. Species can guide review without excluding references or assigning IDs.
 
 ## Optional training export
 
@@ -174,7 +174,9 @@ The owner can enable a daily [read-only pull](ARCHITECTURE.md#user-content-open-
 1. **Group related views.** Keep a visit, its tracks, adjacent bursts and derived crops together. Remove near-duplicates across splits. Never split a burst at random.
 2. **Separate training from evaluation.** Mix old and recent training conditions. Tune thresholds on validation data. Reserve held-out days for release checks and an untouched final test set. Label evaluation examples before revealing predictions.
 3. **Test returns and newcomers.** For an open-set Re-ID test, hold evaluation individuals out of encoder training. Enroll some using a verified reference visit. Query them on different visits or days. Keep the remaining animals entirely out of the gallery. Include similar-looking animals of the same species.
-4. **Record each run.** Freeze source IDs, label revisions, sampling and split membership. Compare both encoders using the same reference crops and queries. Keep each model’s vectors separate. Test pseudo-labels only in a separate, spot-checked training pool.
+4. **Record each run.** Freeze source IDs, labels, sampling and splits. Match encoder and preprocessing versions within each run. Keep pseudo-labels in a separate, spot-checked pool.
+
+Score once per track, including fallbacks. Report how often the correct enrolled ID reaches the shortlist. [Patch matching](ARCHITECTURE.md#user-content-re-identification) can reorder that list but cannot recover an omitted ID.
 
 Without verified identities, report examples and uncertainties. Leave individual recognition accuracy unmeasured.
 

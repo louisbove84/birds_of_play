@@ -54,14 +54,15 @@ flowchart LR
     end
     subgraph detection["3. Object detection"]
         direction TB
-        D["Detector"] --> X["Scored boxes"]
+        D["RT-DETR"] --> X["Scored boxes"]
         X --> C["Select targets"]
     end
     subgraph tracking["4. Tracking and Re-ID"]
         direction TB
         T["Match boxes"] --> H["Track paths"]
-        H -.-> E["Re-ID encoder"]
-        E -.-> G["Gallery search"]
+        H -.-> E["DINOv2"]
+        E -.-> G["Global search"]
+        G -.-> J["Patch reranking"]
         O["Region state"] -.-> V["Count visits"]
     end
     subgraph review["5. Review and learning"]
@@ -82,7 +83,7 @@ flowchart LR
     style margin fill:none,stroke:none
 ```
 
-**Two model roles.** The detector locates subjects in each frame. The tracker connects those boxes over time. An optional encoder compares tracks with verified examples. The region counter uses frame observations even when the tracker loses a subject.
+**Recognizing a return** — RT-DETR finds subjects. The tracker follows each one. [DINOv2](#user-content-re-identification) compares tracks with verified examples using overall appearance and, optionally, local details. Counting visits works independently.
 
 [1. Video input](#user-content-open-part-1) · [2. Frame handling](#user-content-open-part-2) · [3. Object detection](#user-content-open-part-3) · [4. Tracking and Re-ID](#user-content-open-part-4) · [5. Review and learning](#user-content-open-part-5)
 
@@ -90,7 +91,7 @@ flowchart LR
 
 </details>
 
-**Status** — This is a proposed design. The [first prototype](PLAN.md#indoor-mvp) covers capture and storage. The existing [desktop replay](DATA.md#optional-desktop-replay) tests motion timing only.
+**Proposed design** — The [first prototype](PLAN.md#indoor-mvp) covers capture and storage. Today’s [desktop replay](DATA.md#optional-desktop-replay) tests motion timing only.
 
 <a name="1-image-capture"></a>
 
@@ -111,7 +112,7 @@ flowchart LR
 
 **Configure the scene** by choosing the target classes, any region of interest and whether to compare separate tracks. A single frame may contain several classes. Use the full frame when no region is configured.
 
-**A subject can stop.** Keep sampling while a car waits or a person stands still. Motion filtering is optional. Check how many short appearances it misses before enabling it.
+**A subject can stop.** Keep sampling when movement pauses. Measure missed appearances before enabling motion filtering.
 
 [↑ Back to overview](#overview)
 
@@ -160,7 +161,7 @@ flowchart LR
 
 <a id="open-part-3" name="user-content-open-part-3" href="#overview">↑ Back to overview</a>
 
-**Run the detector once per sampled frame.** For each candidate, return a bounding box in source coordinates, a class, a score and the detector version. A class such as `car` can apply to many different subjects.
+**Run RT-DETR R18 on each sampled frame.** Return each box in source coordinates with its class, score and detector version. A class such as `car` can describe many subjects.
 
 | One frame at a gate | Detector output | What the tracker receives |
 | --- | --- | --- |
@@ -168,9 +169,9 @@ flowchart LR
 | A car waiting beside them | One `car` box | A third observation, even while stopped |
 | A momentary camera failure | No usable frame | A gap in evidence |
 
-- **For tracking**, pass accepted boxes with their frame IDs. If a detector can localize a moving object without classifying it, allow an `unknown` class when configured.
-- **For occupancy**, apply the region rule to the selected targets. Count a frame as empty only when the view and inference are reliable.
-- **For review**, sample weak detections and empty predictions. The tracker needs a box to start a path. Check the detector’s [supported classes](https://huggingface.co/PekingU/rtdetr_r18vd/blob/main/config.json) and test it on the target footage.
+- **For tracking**, pass accepted boxes and frame IDs. Allow `unknown` when a detector supports localization without a class.
+- **For occupancy**, apply the region rule. Only a clear view and successful inference can establish vacancy.
+- **For review**, sample weak detections and empty frames. Check [class coverage](https://huggingface.co/PekingU/rtdetr_r18vd/blob/main/config.json) on the target footage.
 
 [↑ Back to overview](#overview)
 
@@ -270,26 +271,26 @@ Tune the thresholds and duration on labeled video. Sparse images can miss a brie
 
 ### Re-identification
 
-**Does a new track match a verified subject?** Compare a few clear views against a local gallery. Start with a frozen encoder so adding references requires no training.
+**Has this subject returned?** Compare whole crops first. Test whether local markings help distinguish lookalikes.
 
-1. **Choose views.** Select sharp, distinct views of one subject from the original frames. Skip occlusions, mixed tracks and subjects excluded from matching.
-2. **Compare appearances.** Encode each crop as a feature vector. Rank compatible references by cosine similarity using the same encoder and preprocessing.
-3. **Check the evidence.** Require agreement across views, a strong score and a clear lead when alternatives exist. Tune cutoffs per subject type on separate validation clips. Similarity scores are not probabilities.
-4. **Review the proposal.** Show the crops side by side. Only the owner can verify a link or enroll a new subject using independent evidence, such as a trusted test label.
+1. **Encode once per crop.** Choose sharp, tight crops from a clean track. Mask the background when reliable. A frozen [DINOv2 Small](https://github.com/facebookresearch/dinov2/blob/main/MODEL_CARD.md) gives a global vector and a grid of patch vectors in one pass.
+2. **Shortlist individuals.** Rank individuals in the verified gallery by cosine similarity of global vectors across views. Start with up to five distinct IDs. New references require no retraining.
+3. **Test patch matching.** Compare visible foreground patches across similar views. Try reranking the shortlist with patch pairs that are each other’s closest match by cosine similarity. No part labels are needed. With too few reliable pairs, keep the global ranking.
+4. **Review the match.** Require agreement across views, a strong score and a clear lead over alternatives. Show crops side by side. Only the owner can link or enroll a subject using [independent evidence](DATA.md#identity-evidence).
 
 ```mermaid
-flowchart TD
-    T["Track crops"] --> E["Re-ID encoder"]
-    E --> S["Compare features"]
+flowchart LR
+    E["DINOv2 Small"] -->|Global| S["Shortlist IDs"]
     G["Verified gallery"] --> S
-    S --> Q{"Consistent match?"}
+    E -.->|Patches| P["Rerank shortlist"]
+    S -.-> P
+    S -->|Baseline| Q{"Strong match?"}
+    P -.-> Q
     Q -->|Yes| R["Review candidate"]
     Q -->|No| U["Unknown"]
-    R -->|Verified| L["Link tracks"]
-    R -->|Unresolved| U
 ```
 
-**Leave the identity unknown** when the gallery is empty, several candidates look alike or a proposal assigns one identity to distinct subjects visible together. A rejected match never erases a path or merges visits.
+**Leave identity unknown** when the gallery is empty, views conflict or two visible subjects match one ID. Never merge visits. Tune score and margin cutoffs per mode on validation clips. Similarities are not probabilities.
 
 **People** — Default to session-local tracks. For a cross-session experiment, use consented footage and pseudonymous test IDs. Keep bystanders out of the gallery and training exports.
 
@@ -304,7 +305,7 @@ flowchart TD
 
 <a id="open-part-5" name="user-content-open-part-5" href="#overview">↑ Back to overview</a>
 
-**Review a short clip with its overlays.** Step through frames to correct boxes, split a track at an ID switch or compare a proposed return with its references. Sample confident results and apparent empty frames alongside uncertain cases.
+**Review the clip.** Fix boxes, split tracks at ID switches and compare proposed returns with references. Sample confident results and predicted empties as well as uncertain cases.
 
 ```mermaid
 flowchart TD
@@ -325,20 +326,24 @@ flowchart TD
 
 ### Desktop teachers and student models
 
-Try the desktop models on recorded clips before training smaller students. Check performance separately for each target class and camera view.
+Test the frozen models on saved clips before training smaller students. Compare results by class and viewpoint.
 
-| Task | Desktop baseline | Weights | Student output |
+| Task | Desktop model | Weight file | Student output |
 | --- | --- | ---: | --- |
 | Detection | [RT-DETR R18](https://huggingface.co/PekingU/rtdetr_r18vd) | [80.9 MB](https://huggingface.co/PekingU/rtdetr_r18vd/tree/main) | Boxes, classes and scores |
-| Re-ID | [DINOv2 Small](https://huggingface.co/facebook/dinov2-small) as a frozen feature extractor | [88.2 MB](https://huggingface.co/facebook/dinov2-small/tree/main) | Compact feature vectors |
+| Re-ID | [DINOv2 Small](https://huggingface.co/facebook/dinov2-small) | [88.2 MB](https://huggingface.co/facebook/dinov2-small/tree/main) | Global vector, optional patch vectors |
+| Bird species | [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) | [1.71 GB](https://huggingface.co/imageomics/bioclip-2/tree/main) | None planned |
 
-**Model size** — These are file sizes. Measure peak RAM, inference time and dropped frames on the target device. Student sizes and accuracy are unmeasured. Each [384-value](https://huggingface.co/facebook/dinov2-small/blob/main/config.json) FP32 vector adds 1.5 KiB per reference view before metadata.
+**Optional for birds** — [BioCLIP 2](DATA.md#species-labels) can suggest a species to prioritize review. A species label never confirms or excludes an individual. Skip this step for cattle.
+
+**DINOv2 storage** — At 224 × 224, one [384-value](https://huggingface.co/facebook/dinov2-small/blob/main/config.json) FP32 global vector takes 1.5 KiB. The 16 × 16 patch grid adds 384 KiB. Only load reference patches for shortlisted IDs.
 
 <details>
 <summary>Deployment and licensing checks</summary>
 
-- The [XIAO ESP32-S3 Sense](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/), a prototype option, has 8 MB flash and 8 MB PSRAM. Neither desktop checkpoint fits in flash. A microSD card adds space for recordings. Capture and inference share working memory.
-- Both listed checkpoints use [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0). For redistribution, include the license, preserve applicable notices and mark modified files. Check terms for each dataset, student initialization and runtime separately.
+- The proposed [XIAO ESP32-S3 Sense](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) has 8 MB flash and 8 MB PSRAM. None of these checkpoints fits in flash. A microSD card adds storage. Measure student size, peak RAM, latency and dropped frames during capture.
+- **RT-DETR and DINOv2** — For [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) redistribution, include the license, retain applicable notices and mark changes.
+- **BioCLIP 2** — Retain the copyright and [MIT](https://opensource.org/license/mit) notices. Check dataset, student and runtime terms separately.
 
 </details>
 
@@ -354,7 +359,7 @@ Train one student at a time. Use the same architecture, training budget and eval
 | Pseudo-labeling | Baseline plus a separate, spot-checked pool of model suggestions |
 | Distillation | Baseline plus teacher scores on aligned boxes or similarities for the same crop pairs |
 
-Keep whole sequences and nearby frames together. Hold evaluation subjects out of encoder training. Enroll some with verified reference clips and test their returns on other recordings. Keep the rest out of the gallery to test false matches.
+Follow the [evaluation split](DATA.md#how-to-split-and-protect-the-data). Keep test subjects out of encoder training. Use separate visits for reference and query, with some subjects absent from the gallery.
 
 [↑ Back to overview](#overview)
 
@@ -369,7 +374,7 @@ Keep whole sequences and nearby frames together. Hold evaluation subjects out of
 | Detector | Box precision and recall, missed subjects and false alarms |
 | Tracker | Broken paths and ID switches, especially during crossings |
 | Region counter | Missed, split or merged visits and timing errors |
-| Re-ID | Correct, wrong and missed returns, plus false matches on newcomers |
+| Re-ID | Shortlist recall, correct and wrong links, missed returns and false matches on newcomers |
 
 ```mermaid
 flowchart TD
@@ -385,22 +390,22 @@ flowchart TD
     M -->|New examples| N["Return to review"]
 ```
 
-1. **Compare one change.** Require a measurable gain within the deployment limits. For a new encoder, build separate galleries from the same verified crops with each encoder’s own settings.
-2. **Activate between sequences.** Verify the approved package, thresholds and matching gallery before switching. Keep the previous version available. A rollback also needs comparison and approval.
-3. **Monitor failures.** Detector failures leave observations unclear. Encoder failures leave identity unknown. Preserve the original video under its retention settings.
+1. **Compare one change.** Test global search with and without patch reranking on identical queries and references. Require a measurable gain within the false-match, latency and memory limits. Rebuild gallery features when the encoder changes.
+2. **Activate between sequences.** Verify the approved package, thresholds and gallery before switching. Keep the previous version. Rollback requires a fresh comparison and approval.
+3. **Monitor failures.** A failed detector leaves presence unclear. A failed encoder leaves identity unknown. Keep the original retention policy.
 
 <a name="user-content-worked-example"></a>
 
 #### Worked example
 
-Suppose a test includes 20 known returns and 20 newcomers. The example allows at most one false match among newcomers before human review.
+Suppose a test allows one false match among 20 newcomers. Score both modes on the same 20 known returns and 20 newcomers before human review.
 
-| Encoder | Correct returns | Wrong ID | Missed returns | False matches on newcomers |
+| Matching mode | Correct returns | Wrong ID | Missed returns | False matches on newcomers |
 | --- | ---: | ---: | ---: | ---: |
-| Active | 15 | 1 | 4 | 1 |
-| Candidate | 18 | 0 | 2 | 3 |
+| Global only | 15 | 1 | 4 | 1 |
+| Global + patches | 18 | 0 | 2 | 3 |
 
-**Keep the active encoder.** Three extra correct returns come with three false matches on newcomers, exceeding the example limit. These numbers are illustrative.
+**Keep global matching alone.** Patch matching finds three more returns but exceeds the false-match limit. These numbers are illustrative.
 
 ### Access and training export
 
