@@ -1,14 +1,17 @@
 # Birds of Play
 
-A local-first camera for watching birds at a backyard feeder through a window.
+A local-first camera for following birds at a backyard feeder and learning which ones return.
 
-**First milestone** — wake on a timer, take a short burst and save the JPEGs with one JSON record. Reopen them after a restart. Motion grouping and bird identification can wait.
+**First milestone** — wake on a timer, take a short burst and save the JPEGs with one JSON record. Reopen them after a restart. No motion or AI processing is required.
+
+**After capture works** — detect birds, track each one and compare returning visitors with verified photos. Species labels are optional. The desktop replay below is the working example today.
 
 ## Start here
 
 - **Project scope** — [Indoor MVP and later work](PLAN.md).
 - **Hardware** — [Window trial and results](https://github.com/louisbove84/birds_of_play/issues/7) for when the camera is available.
-- **Camera design** — [Follow a burst from wake to storage](ARCHITECTURE.md#1-image-capture).
+- **Camera design** — [See the five-part design](ARCHITECTURE.md#user-content-full-diagram).
+- **Returning birds** — [How two visits can share one identity](ARCHITECTURE.md#user-content-re-identification).
 - **Saved data** — [Inspect a timer-triggered record](DATA.md#proposed-on-device-record).
 
 ## Try the activity example

@@ -60,18 +60,18 @@ The same distinction applies to motion replay. In the [worked example](#worked-e
 
 ### Tracking identifiers
 
-The [tracking design](ARCHITECTURE.md#user-content-visit-track-and-bird-ids) adds identifiers in stages. The proposed version 1 record has no tracking fields.
+The [tracking design](ARCHITECTURE.md#user-content-open-part-4) keeps later observations separate from the version 1 burst record.
 
-| Identifier | What it links | Availability |
+| Identifier | What it links | Example |
 | --- | --- | --- |
-| `event_id` | One saved burst and its photos | Version 1 event record |
-| `visit_id` | Activity during one continuous period of occupancy | First tracking milestone |
-| `track_id` | Sightings along one bird’s path within a visit | Later tracking milestone |
-| `bird_id` | Link tracks from separate visits only with independent evidence of identity | Future re-identification, otherwise unknown |
+| `event_id` | One saved burst and its photos | E1 and E2 are two bursts. |
+| `visit_id` | Continuous occupancy of a region | Both bursts can belong to V1. |
+| `track_id` | One continuous path within a visit | T1 and T2 overlap in V1. |
+| `animal_id` | A verified individual across tracks | T1 and T3 in different visits can both link to A7. |
 
-- A track’s first and last sightings can differ from the burst boundaries and any motion timestamps.
-- The example record has no frame timestamps. Measure elapsed time from timed observations when adding tracking. Leave gaps and durations unknown if the timestamps are missing.
-- Treat missing tracking IDs as unknown. Never substitute `event_id` for `visit_id` or count distinct tracks as unique birds.
+- Store first and last sightings from timed observations. The version 1 example lacks frame timestamps. Leave unmeasured gaps and durations unknown.
+- A return after confirmed departure starts a new visit and track. A lost path can start a new track within an open visit. Neither establishes a new animal.
+- Leave an unresolved `animal_id` null. Count visits, tracks and verified individuals separately.
 
 ## Optional desktop replay
 
@@ -116,69 +116,67 @@ The [synthetic recording](tests/fixtures/activity.json) uses a **500 ms** confir
 
 ## Later review and identification
 
-Keep [bird detection](ARCHITECTURE.md#user-content-open-part-3) and [species review](ARCHITECTURE.md#user-content-species-identification) separate. Both happen after capture and leave the version 1 burst record unchanged.
-
-- **Source** — Link each bird box to a device, event and photo. Keep its coordinates in the original frame. Link each species prediction to one crop.
-- **Prediction** — Record task, model role and version, preprocessing, scores, decision rule and review reason. Derive feeder presence from the active detector’s boxes. Species uncertainty leaves the visit unchanged.
-- **Owner review** — Preserve each prediction. Use the latest confirmation, correction or withdrawal in the next dataset.
+**Keep the original burst intact.** Save derived observations separately. A model can suggest a match. Only an owner-verified link contributes to an individual’s history.
 
 ### Teacher predictions
 
-Store [desktop suggestions](ARCHITECTURE.md#user-content-desktop-teachers-and-student-models) on the development computer. Link each suggestion to the source image and keep it separate from the owner's decision. Leave the camera's original record intact.
-
-| Stage | What to keep |
+| Record | What to keep |
 | --- | --- |
-| Detection | RT-DETR revision, feeder region, original image coordinates for each box, scores and filter settings. Distinguish zero boxes from a failed run. |
-| Correction | Link each accepted, removed or redrawn box to the original suggestion. Give a manually added box its own crop ID. |
-| Species | Crop ID, BioCLIP 2 revision, exact species list, prompt and scores. Allow corrections outside the top three or an unknown result. |
-| Training | Label source, review revision and whether the student used teacher scores for this example. |
-
-- **For [distillation](ARCHITECTURE.md#user-content-when-to-try-knowledge-distillation)**, record matched boxes for detection or aligned classes for species. Keep scores, temperature and loss weights. Skip the teacher signal when alignment fails or the true species is missing.
-- **Noncommercial benchmark only** — Keep BirdClass-NA separate. Exclude its weights, labels and scores from student training and deployment.
+| Frame and box | Device, event, photo, crop ID, source coordinates, region, class, score and detector revision. Distinguish zero detections from failed inference. |
+| Track | Visit, track ID, timed sightings, source boxes and selected crops. Flag breaks or suspected switches. |
+| Embedding | Crop ID, encoder revision, preprocessing and vector. Use the same encoder for queries and references. |
+| Match proposal | Query track, gallery revision, ranked candidate IDs, similarity scores, rule version and reason for review or abstention. |
+| Owner decision | Confirm, correct, enroll, withdraw or leave unknown. Preserve evidence, time and revision separately from the proposal. |
+| Training | Label source, review revision and teacher signal used. Record matched boxes or crop pairs and loss settings for [distillation](ARCHITECTURE.md#user-content-when-to-try-knowledge-distillation). |
 
 <a name="presence-labels"></a>
 
 ### Detection labels
 
-**Review the whole frame.** Include every visible bird box, even outside the feeder region. Apply the region when counting visits.
+Review the full frame. Box every visible target, including birds outside the feeder region. Apply the region only when inferring occupancy.
 
-| Owner review | Detection training | Species training |
+| Evidence | Detector training | Individual recognition |
 | --- | --- | --- |
-| All birds boxed | Use the corrected boxes. | Use each identified crop separately. |
-| Two birds, one species unknown | Keep both boxes. | Use only the identified crop. |
-| Clear frame without birds, including a squirrel alone | Use an empty box list. | Exclude. |
-| Glare, incomplete boxes or pending review | Hold for review. | Exclude unresolved crops. |
+| Two birds, one verified individual | Keep both boxes. | Link only the verified track. |
+| Confirmed clear frame without birds, including a squirrel alone | Use an empty box list. | No identity evidence. |
+| Glare, incomplete boxes or unreviewed zero predictions | Hold for review. | Leave unresolved. |
+| Missing image | Exclude as a capture failure. | Exclude. |
 
-Zero proposed boxes do not make a training negative. Require owner confirmation. Exclude missing images as capture failures.
+Keep original suggestions when a reviewer adds, removes or redraws boxes. Give new crops their own IDs and recheck links affected by a correction.
+
+### Identity evidence
+
+For [Re-ID](ARCHITECTURE.md#user-content-re-identification), distinguish a **known individual** with verified gallery references from a **possible match** in a new track.
+
+- **Verified return** — independent evidence, such as a readable band, farm tag or trusted dataset ID, links two visits. Record the source. Hide visible identifiers from the model when testing appearance alone.
+- **Training pairs** — a continuous track suggests two views show the same individual. Distinct animals visible together supply different-individual examples. Check for duplicate boxes and track switches first.
+- **Unknown** — weak scores, conflicting views, an unfamiliar appearance or a shared species never establish identity. Keep the original track and any valid boxes.
+
+Start supervised training with verified pairs. Only owner-verified examples enter the reference gallery. Version its membership. On correction or withdrawal, remove superseded links and affected references from active use. Preserve the audit trail and rebuild affected examples before the next run.
+
+**Example** — T3’s nearest reference is A7. Store A7 as a candidate with `animal_id = null` until verified. Confirmation links T3 to A7 without merging V2 into V1. Withdrawal restores the unknown identity and preserves V2 and T3.
 
 ### Species labels
 
-| Current status | Use for species training |
-| --- | --- |
-| Awaiting owner review | Exclude until confirmed or corrected. |
-| High-confidence model candidate | Reserve for a separate experiment after spot checks. Keep the label source visible. |
-| Owner-confirmed or corrected species | Eligible for human-labeled training unless held out. Remove any duplicate model candidate. |
-| Unknown species, no bird or withdrawn label | Exclude from species training. Keep any valid bird box. |
+Optional species labels belong to individual crops. Preserve suggestions and corrections independently. A confirmed species never supplies an identity label.
 
 ## Optional training export
 
-The read-only export supports both tasks.
+The owner can enable a daily [read-only pull](ARCHITECTURE.md#user-content-open-part-5). A copied photo retains its review status.
 
 ### What to copy
 
-- When export is enabled, pull metadata and label changes daily.
-- Copy selected views, review revisions and model candidates. Include errors, unusual sightings and a random sample of ordinary bursts **including predicted empties**. A gallery of detected birds alone would hide misses.
-- Record the sampling rule and which images were retrieved.
-- Mark each missing image explicitly and exclude it from training.
+- Copy selected examples, review changes and withdrawals. Include uncertain cases, confident matches and a random sample of ordinary bursts, including predicted empties.
+- Record the sampling rule and retrieved IDs. Flag missing images. Keep household photos, embeddings, pairing data and logs outside Git.
 
 ### How to split and protect the data
 
-- Keep each burst, its crops and adjacent bursts together. Once visits are available, keep the entire visit in one split. Remove near-duplicates across splits.
-- Mix earlier and recent conditions in training so new observations do not crowd out prior examples. Keep a separate validation split for choosing decision thresholds.
-- Compare versions on the same recordings from held-out days and, when available, other sites. Label evaluation examples before revealing model suggestions. Include recent conditions and older cases such as backlit birds. Keep this release set separate from the error samples selected for training.
-- Refresh the release set as new days are reviewed. Reserve a separate final test set for independent evaluation. Keep the final test set out of spot checks, threshold selection and training.
-- For each training run, record the examples, label sources and review revisions used. Count a corrected photo once under its updated label.
-- Keep raw household images, pairing information and device logs outside Git. Use synthetic fixtures for review.
+1. **Group related views.** Keep a visit, its tracks, adjacent bursts and derived crops together. Remove near-duplicates across splits. Never split a burst at random.
+2. **Separate training from evaluation.** Mix old and recent training conditions. Tune thresholds on validation data. Reserve held-out days for release checks and an untouched final test set. Label evaluation examples before revealing predictions.
+3. **Test returns and newcomers.** For an open-set Re-ID test, hold evaluation individuals out of encoder training. Enroll some using a verified reference visit. Query them on different visits or days. Keep the remaining animals entirely out of the gallery. Include similar-looking animals of the same species.
+4. **Record each run.** Freeze source IDs, label revisions, sampling and split membership. Compare both encoders using the same reference crops and queries. Keep each model’s vectors separate. Test pseudo-labels only in a separate, spot-checked training pool.
+
+Without verified identities, report examples and uncertainties. Leave individual recognition accuracy unmeasured.
 
 ## Model release record
 
@@ -187,8 +185,9 @@ For each [promotion decision](ARCHITECTURE.md#user-content-model-promotion), kee
 | Record | What to keep |
 | --- | --- |
 | Models | Task, active and candidate versions, artifact digests, input format, preprocessing and decision thresholds |
-| Run | Code revision, data and label versions, split membership, training settings and target hardware |
-| Comparison | Predefined limits, sample counts, box precision and recall or per-species errors, results by condition, latency, memory and capture failures for both versions |
+| Run | Code, data and review revisions, split membership, training settings and target hardware |
+| Re-ID gallery | Reference membership, encoder and preprocessing versions, search rules and gallery revision paired with each package |
+| Comparison | Predefined limits, sample counts, box quality or correct, wrong and unknown decisions by enrollment status, condition, latency, memory and capture failures |
 | Decision | Checks passed, failed or incomplete. Record the owner's decision, time and reason against the exact versions compared. |
 | Installation | Target device, package actually loaded, activation result and time, last working version and any later rollback |
 

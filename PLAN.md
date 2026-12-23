@@ -1,6 +1,6 @@
 # Birds of Play
 
-Build a small, 3D-printed camera that lets a family follow visits to a backyard feeder. Start indoors with a fixed camera looking through a window in daylight.
+Build a small, 3D-printed camera that lets a family see which birds visit a backyard feeder and which ones return. Start indoors with a fixed camera looking through a window in daylight.
 
 ## Indoor MVP
 
@@ -15,24 +15,23 @@ Build a small, 3D-printed camera that lets a family follow visits to a backyard 
 
 ## How we count visits
 
-Once capture works, add one capability at a time. Several bursts can show the same visit.
+Once capture works, use two models on saved photos. The detector finds animals. The re-identification model helps recognize individuals across visits.
 
-1. **Bird presence.** Check the saved images for a bird, an empty feeder or an unclear view.
-2. **Occupancy.** Count one visit from confirmed presence until the feeder is confirmed empty. Keep the same visit open when a bird sits still or another bird joins it.
-3. **Individual tracks.** Follow each visible bird within that visit. Record when each track starts and ends.
-4. **Returning birds.** Optionally explore matching an individual across visits. Leave identity unknown when the evidence is insufficient.
-
-See the [occupancy tracker](ARCHITECTURE.md#occupancy-tracker) for the counting rules and a two-bird example.
+1. **Detect birds.** Use boxes in the feeder region to decide whether it is occupied, empty or unclear.
+2. **Count visits.** One [visit](ARCHITECTURE.md#user-content-occupancy-tracker) lasts until the feeder is confirmed empty, even if a bird sits still or another joins.
+3. **Track individuals.** Follow each bird’s path within the visit, recording first and last sightings.
+4. **Recognize returns.** Compare tracks with [verified examples](ARCHITECTURE.md#user-content-re-identification). Leave uncertain identities unknown. A return after departure starts a new visit.
 
 ## After the MVP works
 
 - **Repository cleanup.** Remove the entire `archive/` directory.
 - **Local review.** Let the family browse saved bursts, open the best photo and see visits once tracking is available. Saved video clips come later.
-- **Species identification.** Add predictions and let the owner correct them. When enabled, a development computer pulls new records and corrections daily for training.
+- **Learn from review.** The owner verifies labels and approves each model change. A development computer can pull approved data and corrections daily when enabled.
+- **Optional species identification.** A species name can enrich a sighting. It cannot establish individual identity.
 - **Outdoor camera.** Build a self-contained unit for feeders and birdhouses. Prefer a motion sensor to wake the solar-powered camera, with camera-based detection as the fallback.
 
 ## Project references
 
 - [Indoor MVP tracker](https://github.com/louisbove84/birds_of_play/issues/6) — tasks and results
 - [Architecture](ARCHITECTURE.md) — how the camera works
-- [Activity data](DATA.md) — saved bursts and optional motion replay
+- [Activity data](DATA.md) — saved bursts, individual sightings and optional replay

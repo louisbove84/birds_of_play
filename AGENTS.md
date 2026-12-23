@@ -40,9 +40,15 @@ The **whole task** must be small, reversible, within named paths and fully verif
 ## Keep decisions separate from proposals
 
 - [PLAN.md](PLAN.md) records confirmed product decisions and sequence. Only commit or push plan edits when a human explicitly asks to push them.
-- [ARCHITECTURE.md](ARCHITECTURE.md) describes the design. [DATA.md](DATA.md) defines replay inputs and the proposed event record.
+- [ARCHITECTURE.md](ARCHITECTURE.md) describes the design. [DATA.md](DATA.md) defines bursts, replay inputs and identity evidence.
 - Keep task checklists, estimates, experiments and unresolved choices in GitHub Issues. Never turn a suggestion, cost estimate or fixture value into a requirement without owner approval.
 - Update the relevant document when an approved decision changes. Keep shared instructions here and procedures in `.cursor/skills/`. Avoid extra planning files for ordinary changes.
+
+## Keep tracking and identity separate
+
+- Use animal-neutral names in shared interfaces. Keep the indoor bird feeder as the first application. Document any new deployment separately.
+- A visit measures occupancy. A track follows one visible animal. Only verified evidence links an individual across visits. Keep uncertain matches unknown.
+- Test with separate visits and unseen individuals. Follow the [review rules](DATA.md#identity-evidence) before using model suggestions for training.
 
 ## Writing readable Markdown
 

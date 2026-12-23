@@ -28,6 +28,12 @@ Use this comparison only when a tracker produces visit intervals. Several timer 
 3. Count unmatched visits as misses. Flag merged visits. Separate split or duplicate detections from false activations. Recall is undefined with no reference visits.
 4. Report observation hours, visit count, misses, usable photos and false triggers per hour. Retain failure cases for replay. Measure a baseline before proposing targets.
 
+## Score returning individuals
+
+- Use the same [verified references and test visits](../../../DATA.md#how-to-split-and-protect-the-data) for both encoders. Build each gallery with its own encoder. Lock thresholds on validation data.
+- Score once per track. For enrolled individuals report correct links, wrong links and unknowns. For unseen animals report false matches over all unseen tracks. Include counts and mark missing denominators as undefined.
+- Report identity switches and broken tracks separately. Without independent IDs, report candidate examples only. Never infer identity accuracy from occupancy or species.
+
 ## Hardware checks by feature
 
 Use only the checks that apply to the issue.
