@@ -6,6 +6,24 @@ Build one tracking pipeline for recorded video and image sequences. Applications
 
 **Implemented today.** The [desktop replay](DATA.md#optional-desktop-replay) tests motion timing only. The tracking pipeline below is proposed.
 
+## From a frame to a training example
+
+Suppose two objects cross paths and the tracker swaps their IDs. Starting from either track, a reviewer should be able to open the original frames, inspect the detections and find the first incorrect assignment.
+
+| Stage | Evidence to retain | What it lets us check |
+| --- | --- | --- |
+| [Detection](#user-content-open-part-3) | Source frame, box coordinates, class, confidence and detector revision | Did the detector miss an object or put the box in the wrong place? |
+| [Tracking](#user-content-open-part-4) | Ordered observations, track IDs, gaps and association decisions | Did the tracker assign a correct box to the wrong path? |
+| [Feature extraction](#user-content-re-identification) | Selected crops, encoder revision and references to whole-object and local features | Did the comparison use a clear view of the intended object? |
+| [Re-identification](#user-content-re-identification) | Candidate matches, scores and versioned profile links | Did the swap add observations to the wrong profile? |
+| [Review and learning](#user-content-open-part-5) | Original predictions, reviewer corrections and dataset revisions | Can we reproduce the failure and measure whether a new model fixes it? |
+
+For example, a reviewer might find that both boxes in frame 42 were correct, but the tracker assigned them to the wrong paths. Preserve the original prediction, record the corrected assignment and recheck any profile links based on those tracks. The boxes are still useful for detection. The mistaken pairing should stay out of recognition training.
+
+Follow the [data guide](DATA.md#teacher-predictions) from a training example back to its source frame, crop and review revision. Keep related observations together when [splitting training and evaluation data](DATA.md#how-to-split-and-protect-the-data). A corrected track can supply training examples or serve as a held-out regression case.
+
+**What counts as a part?** The initial encoder experiment compares local patches within an object crop. A patch can capture a distinctive marking without identifying a named part. Explicit part detection or segmentation would be a separate experiment.
+
 ## First offline tracking test
 
 Feed the tracker [synthetic observations](DATA.md#offline-tracking-observations) directly. Two subjects enter together. One stops while the other leaves. A missing frame interrupts the view before clear frames show the region is empty.
