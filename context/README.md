@@ -10,14 +10,7 @@
 
 ## How the later features fit together
 
-```mermaid
-flowchart TD
-    A["Bird detections"] -->|Occupancy| B["Visits"]
-    A -->|Follow each bird| C["Tracks"]
-    A -->|Classify| F["Species"]
-    C -->|Compare| D["Possible return"]
-    E["Verified examples"] --> D
-```
+![Detections support three separate tasks. Occupancy determines visits, tracking follows each bird, and classification suggests a species. Compare tracks with verified examples to investigate a return.](relationships.svg)
 
 - **Why save empty bursts?** [Capture and recovery](capture.md) explains the timer baseline and what motion replay can prove.
 - **Did the same bird return?** [Visits and identity](identity.md) separates species, tracks and verified individuals. It links to the DINOv2 proposal and the DINOv3 comparison.
