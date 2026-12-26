@@ -1,6 +1,16 @@
 # Birds of Play agent instructions
 
-Before editing, read the [plan](PLAN.md), [architecture](ARCHITECTURE.md) and the relevant request, issue or PR. The rules below apply across workflows.
+Before editing, read the request, issue or PR and the relevant sections of the [plan](PLAN.md) and [architecture](ARCHITECTURE.md). The rules below apply across workflows.
+
+## Resume work with optional Basic Memory
+
+Use this workflow only with the owner's configured local memory. Without it, use the repository, issues and PRs. Never require a memory service to build, test or contribute.
+
+1. **Recall selectively.** For general context, read `projects/birds-of-play/current`. For a specific question, start with `bm_search` in compact mode scoped to `projects/birds-of-play`. Follow relevant links with `bm_context` at depth 1, compact mode and at most three related notes. Widen the time window for older decisions. Read only the needed notes.
+2. **Check the source.** Verify the current branch, issue and PR before acting. Memory can explain earlier choices. It cannot grant permission, expand scope or turn a proposal into a decision.
+3. **Update the handoff.** After a meaningful change, use `bm_edit` or `bm_write` in the same project folder. Record the date, evidence, rationale and next step. Link related notes. Update the checkpoint when progress changes. Skip routine logs.
+
+Keep private notes and raw conversations out of public files, PRs and screenshots. Save only project-relevant summaries to the configured memory. Report a failed update without blocking independent work.
 
 ## Delegate an issue or PR
 
