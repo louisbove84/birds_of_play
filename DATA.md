@@ -1,24 +1,24 @@
 # Activity data
 
-The [existing replay](#optional-desktop-replay) reads motion timestamps. The proposed tracker needs spatial observations as well. The [camera record](#proposed-on-device-record) is a separate source of images.
+[Offline tracking](README.md#try-offline-tracking) reads boxes. [Motion replay](#optional-desktop-replay) reads hit times. The [proposed camera record](#proposed-on-device-record) describes a burst of images.
 
 ## Offline tracking observations
 
-This example describes the proposed [first tracking test](ARCHITECTURE.md#first-offline-tracking-test). It is not an input to `tools/replay.py`.
+Run `tools/track.py` with the [synthetic fixture](tests/fixtures/tracking.json). One JSON object describes a recording. Expected identities live in [the tests](tests/test_tracking.py), outside the input.
 
-Supply ordered frames with a source, sequence, frame index, optional timestamp and observation status. A usable frame contains zero or more selected bounding boxes in source coordinates. A missing frame supplies no evidence of presence or absence.
+| Field | Meaning |
+| --- | --- |
+| `source_id`, `sequence_id` | Nonempty strings. Track IDs are local to this source and sequence. |
+| `frames` | Ordered frame objects. Each has a strictly increasing nonnegative integer `index`. |
+| `timestamp_ms` | Optional nonnegative integer per frame. Known times cannot decrease. Output uses `null` for unknown times. |
+| `detections` | A list of selected boxes. Use `[]` for a usable frame with no targets and `null` for an unavailable frame. |
+| `label`, `bbox` | Each detection has a nonempty class label and `[left, top, right, bottom]` in original image pixels from the top left. Use nonnegative integers, positive area and exclusive right and bottom edges. |
 
-| Step | Synthetic input | Expected interpretation |
-| --- | --- | --- |
-| 1 | Two separated boxes | Start two tracks. |
-| 2 | One box moves and the other stays in place | Continue both tracks. |
-| 3 | The moving subject exits | Keep the stationary subject visible. |
-| 4 | Frame unavailable | Record a gap. Do not infer vacancy. |
-| 5 | Clear frames with no boxes | Close the optional visit once the configured vacancy rule is met. |
+The replay returns the same sequence and frames with a positive integer `track_id` on each detection. Group sightings by ID in frame order to recover each path. No visit, profile or verified identity is required.
 
-For this example, both subjects start inside the same region. Compare the resumed run with the uninterrupted run using the same source, sequence, settings and frame order. Keep expected identities in the test assertions, outside the tracker input.
+**Association.** Sort by coordinates and label before assigning IDs. Continue an ID only if a box and a previous box of the same label overlap with positive area and each has exactly one candidate. Start fresh IDs for new or ambiguous boxes. A usable frame ends unmatched tracks. An unavailable frame preserves the last state without adding sightings. This simple baseline has no timeout or motion prediction.
 
-See [tracking identifiers](#tracking-identifiers) for how later stages associate observations across frames and visits.
+**Recovery.** The optional checkpoint saves a complete prefix of assignments after each frame. Reuse the same input and tracking rules. The replay verifies the input fingerprint and assignment checksum, restores prior observations and resumes matching. Use a new checkpoint for another sequence. The full-prefix snapshots are intended for small offline fixtures.
 
 ## Proposed on-device record
 
