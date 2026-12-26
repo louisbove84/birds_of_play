@@ -1,6 +1,6 @@
 # Birds of Play agent instructions
 
-Before editing, read the [plan](PLAN.md), [architecture](ARCHITECTURE.md) and the relevant request, issue or PR. The rules below apply across workflows.
+Start with the [session handoff](context/README.md). Check its references against the current branch and live issue or PR. Before editing, read the [plan](PLAN.md), [architecture](ARCHITECTURE.md) and the relevant request, issue or PR. The rules below apply across workflows.
 
 ## Delegate an issue or PR
 
@@ -60,6 +60,10 @@ The **whole task** must be small, reversible, within named paths and fully verif
 - Ask before deleting functionality, restoring archived code, changing hardware assumptions or adding a runtime dependency.
 - Leave `archive/` untouched during MVP development. Its removal is a separate task after the MVP works.
 - Require explicit scope for root Vercel files, archived code, the legacy UI, embedded firmware, species training, enclosure CAD, hosted services, subscriptions or a required home server.
+
+## Leave a useful handoff
+
+When a result, decision or next step changes, refresh the affected [context notes](context/README.md) in the same change. Link the source, distinguish proposals from verified results and replace stale status. Keep private conversations out of the repository. Skip routine session logs.
 
 ## Show the result
 

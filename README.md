@@ -6,6 +6,8 @@ A local-first camera for watching birds at a backyard feeder through a window.
 
 ## Start here
 
+[Resume a previous session](context/README.md) for the last checkpoint, decisions and open design work.
+
 - **Project scope** — [Indoor MVP and later work](PLAN.md).
 - **Hardware** — [Window trial and results](https://github.com/louisbove84/birds_of_play/issues/7) for when the camera is available.
 - **Camera design** — [Follow a burst from wake to storage](ARCHITECTURE.md#1-image-capture).
