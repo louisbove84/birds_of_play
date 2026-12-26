@@ -1,15 +1,17 @@
 # Birds of Play
 
-A local-first camera for watching birds at a backyard feeder through a window.
+Birds of Play is a local-first computer vision project. The goal is to follow multiple subjects through a sequence of images. Changing the subject should require a different detector or configuration, while the tracking logic stays the same.
 
-**First milestone** — wake on a timer, take a short burst and save the JPEGs with one JSON record. Reopen them after a restart. Motion grouping and bird identification can wait.
+**Working today** — the [Python example](#try-the-activity-example) groups synthetic motion hits into time intervals. It cannot infer how many subjects appeared or whether any returned.
+
+**Next milestone** — [track two subjects offline](ARCHITECTURE.md#first-offline-tracking-test) from saved observations, then interrupt and resume the run. The paths and track IDs should match an uninterrupted run. This test needs no camera, trained model or network connection.
 
 ## Start here
 
-- **Project scope** — [Indoor MVP and later work](PLAN.md).
-- **Hardware** — [Window trial and results](https://github.com/louisbove84/birds_of_play/issues/7) for when the camera is available.
-- **Camera design** — [Follow a burst from wake to storage](ARCHITECTURE.md#1-image-capture).
-- **Saved data** — [Inspect a timer-triggered record](DATA.md#proposed-on-device-record).
+- [Project plan](PLAN.md) — what to build first and what can wait.
+- [Architecture](ARCHITECTURE.md#overview) — how observations become tracks, visits and profiles.
+- [Data guide](DATA.md#offline-tracking-observations) — inputs and expected results for the proposed replay.
+- [Indoor camera trial](PLAN.md#indoor-mvp) — a separate experiment for capture and storage.
 
 ## Try the activity example
 
@@ -22,7 +24,7 @@ python3 tools/replay.py tests/fixtures/activity.json
 python3 -m unittest discover -s tests -v
 ```
 
-Expect two events, **1,000–3,200 ms** and **6,200–6,500 ms**. This synthetic recording checks event timing only. Camera performance is untested.
+Expect two events, **1,000–3,200 ms** and **6,200–6,500 ms**. These are motion intervals. The input contains no images or subject locations.
 
 ## Contributing
 

@@ -52,9 +52,15 @@ Use the matching installed skill from [engineering-skills](https://github.com/lo
 ## Keep decisions separate from proposals
 
 - [PLAN.md](PLAN.md) records confirmed product decisions and sequence. Only commit or push plan edits when a human explicitly asks to push them.
-- [ARCHITECTURE.md](ARCHITECTURE.md) describes the design. [DATA.md](DATA.md) defines replay inputs and the proposed event record.
+- [ARCHITECTURE.md](ARCHITECTURE.md) describes the design. [DATA.md](DATA.md) defines bursts, replay inputs and identity evidence.
 - Keep task checklists, estimates, experiments and unresolved choices in GitHub Issues. Never turn a suggestion, cost estimate or fixture value into a requirement without owner approval.
 - Update the relevant document when an approved decision changes. Keep project rules here and reusable procedures in engineering-skills. Avoid extra planning files for ordinary changes.
+
+## Keep tracking and identity separate
+
+- Use domain-neutral names in shared interfaces. Keep the indoor window trial separate from offline tracking. Document each deployment separately.
+- A visit measures occupancy. A track follows one visible subject. Separate inferred profile links from verified identity. Leave ambiguous tracks unassigned.
+- For re-identification, test with separate visits and unseen individuals. Follow the [review rules](DATA.md#identity-evidence) before using model suggestions for training.
 
 ## Writing readable Markdown
 
@@ -82,19 +88,25 @@ Use the matching installed skill from [engineering-skills](https://github.com/lo
 
 ### Comparison inputs
 
-
+- **Offline tracking** — compare the [synthetic sequence](DATA.md#offline-tracking-observations) with and without an interruption. Check paths, track IDs and duplicate observations.
 - **Synthetic hits** — run the [replay commands](README.md#try-the-activity-example) on the same hit log. Compare exact first and last hit times with the [worked example](DATA.md#worked-example) when using the supplied fixture.
-- **Timer bursts** — check that each completed record reopens with its JPEGs. Compare empty bursts, repeated views, missed arrivals, failed writes and bytes per burst. Count a visit as photographed only if a frame shows the bird.
-- **Recorded frames** — use an independent reference recording or timed observer log. Replay frames in timestamp order with the same feeder region and settings. For optional motion grouping, compare hit times before comparing grouped events.
+- **Timer bursts** — check that each completed record reopens with its JPEGs. Compare empty bursts, repeated views, missed arrivals, failed writes and bytes per burst. Count a visit as photographed only if a frame shows the target subject.
+- **Recorded frames** — use an independent reference recording or timed observer log. Replay frames in timestamp order with the same region of interest and settings. For optional motion grouping, compare hit times before comparing grouped events.
 
 ### Score observed visits
 
 Use this comparison only when a tracker produces visit intervals. Several timer bursts can show the same visit.
 
-1. Mark presence intervals independently. Include stationary birds, pairs, returns and possible false triggers such as glare, squirrels and moving branches.
+1. Mark presence intervals independently. Include stationary subjects, pairs, returns and possible false triggers such as glare, unrelated objects and moving branches.
 2. Match each reference interval to the earliest unused overlapping predicted visit in chronological order. Use each interval and prediction once at most.
 3. Count unmatched visits as misses. Flag merged visits. Separate split or duplicate detections from false activations. Recall is undefined with no reference visits.
 4. Report observation hours, visit count, misses, usable photos and false triggers per hour. Retain failure cases for replay. Measure a baseline before proposing targets.
+
+### Score returning individuals
+
+- Use the same [verified references and test visits](DATA.md#how-to-split-and-protect-the-data) for both encoders. Build each gallery with its own encoder. Lock thresholds on validation data.
+- Score once per track. For enrolled individuals report correct links, wrong links and unknowns. For unseen subjects report false matches over all unseen tracks. Include counts and mark missing denominators as undefined.
+- Report identity switches and broken tracks separately. Without independent IDs, report candidate examples only. Never infer identity accuracy from occupancy or class labels.
 
 ### Hardware checks by feature
 

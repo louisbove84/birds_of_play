@@ -1,507 +1,469 @@
-# Birds of Play architecture
+# Tracking architecture
 
-**Build first** — capture a burst on a timer and save it locally. Parts 1 and 2 cover the [indoor MVP](PLAN.md#indoor-mvp). Parts 3–5 come later.
+Follow each object across frames, keep the evidence behind its path and use reviewed examples to improve the models. The [plan](PLAN.md) describes the goals. This guide shows how data moves between components.
+
+**Status** — The [motion replay](README.md#try-the-activity-example) works today. The tracker and learning pipeline below are proposed.
 
 ## Overview
 
-Select a part or use the arrows below to explore the design.
-
-<!-- GitHub prefixes anchor IDs with "user-content-". A direct link to the rendered ID
-opens the disclosure. The matching name also works in plain HTML previews. -->
-<table>
-  <tr>
-    <td colspan="2" align="center">
-      <a href="#user-content-open-part-1"><strong>1. Image capture</strong><br>Timer → photo burst</a>
-    </td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center">
-      <a href="#user-content-open-part-2">↓ <strong>2. Local storage</strong><br>JPEGs + event.json</a>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <a href="#user-content-open-part-3">↓ <strong>3. Bird detection</strong><br>Boxes → species</a>
-    </td>
-    <td rowspan="2" align="center">
-      <a href="#user-content-open-part-5">↓ <strong>5. Review and learning</strong><br>Review → train → test</a><br><br>
-      <a href="#user-content-open-part-3">↩ Approved model to 3</a>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <a href="#user-content-open-part-4">↓ <strong>4. Visit tracking</strong><br>Count visits</a>
-    </td>
-  </tr>
-</table>
-
-<details>
-<summary><strong>Full architecture diagram</strong> · See the components and feedback loop</summary>
-
-<a id="full-diagram" name="user-content-full-diagram" href="#overview">↑ Back to overview</a>
-
-Read **left to right**. Solid arrows show the indoor MVP. Dotted arrows show later capabilities.
-
-<!-- The invisible gap and margin keep GitHub's zoom controls clear of owner approval. -->
+<a id="full-diagram" name="user-content-full-diagram"></a>
 
 ```mermaid
-flowchart LR
-    subgraph camera["1. Image capture"]
-        direction TB
-        W["Timer wake"] --> B["Photo burst"]
+flowchart TD
+    subgraph input["1. Video input"]
+        I["Read → Order"]
     end
-    subgraph storage["2. Local storage"]
-        direction TB
-        J["Save JPEGs"] --> S["Publish event.json"]
+    subgraph frames["2. Frame handling"]
+        F["Prepare → Link"]
     end
-    subgraph analysis["3. Bird detection"]
-        direction TB
-        D["Active detector"] -.-> A["Bird boxes"]
-        A -.-> P["Feeder presence"]
-        A -.-> I["Species per crop"]
+    subgraph detection["3. Object detection"]
+        D["Locate → Select"]
     end
-    subgraph visits["4. Visit tracking"]
-        direction TB
-        O["Occupancy tracker"] -.-> V["Visit manager"]
-        V -.-> T["Bird tracker"]
+    subgraph tracking["4. Tracking and Re-ID"]
+        T["Track → Encode → Match"]
     end
     subgraph review["5. Review and learning"]
-        direction TB
-        H["Desktop teachers"] -.-> R["Review and label"]
-        R -.-> C["Train one student"]
-        C -.-> E["Compare models"]
-        E -.->|Checks pass| G["Owner approval"]
+        R["Review → Train<br/>Evaluate → Release"]
     end
-    camera --> storage
-    storage -.-> analysis
-    analysis -.-> visits
-    visits -.-> review
-    storage -.->|Saved photos| review
-    analysis -.-> review
-    review -.->|Approved model| analysis
-    review ~~~ gap[" "] ~~~ margin[" "]
-    style gap fill:none,stroke:none
-    style margin fill:none,stroke:none
+    subgraph behavior["6. Behavior analysis"]
+        B["Summarize → Compare"]
+    end
+    input --> frames
+    frames --> detection
+    detection --> tracking
+    tracking -.-> review
+    tracking -.-> behavior
 ```
 
-**Learning loop** — Review saved photos and predictions in **5**. Only an owner-approved detector or species classifier replaces its counterpart in **3**. The tracker uses bird boxes even when the species is unknown. [Compare the two models](#user-content-desktop-teachers-and-student-models).
+[Open the diagram as an image](docs/tracking-architecture.png)
 
-[1. Image capture](#user-content-open-part-1) · [2. Local storage](#user-content-open-part-2) · [3. Bird detection](#user-content-open-part-3) · [4. Visit tracking](#user-content-open-part-4) · [5. Review and learning](#user-content-open-part-5)
+Follow the solid arrows to track an object. Re-identification (Re-ID) checks whether it has appeared before. The dotted arrows show two independent uses of tracks. Approved models from part 5 feed back into detection and recognition.
 
-[↑ Back to overview](#overview)
+**Build [part 4](#first-offline-tracking-test) first.** Synthetic boxes stand in for parts 1–3 so we can test tracking on its own.
+
+<a name="1-image-capture"></a>
+
+<a id="open-part-1" name="user-content-open-part-1"></a>
+
+## 1. Video input
+
+- **Read** a recording, image sequence or live stream. Give each source and sequence an ID.
+- **Order** frames within the sequence. Keep each frame’s index and timestamp when available.
+
+<details>
+<summary>How do gaps and restarts affect frame order?</summary>
+
+| Source | Ordering rule |
+| --- | --- |
+| Video file | Decode in presentation order. Resume a checkpoint with the original indices. A seek to unrelated footage starts a new sequence. |
+| Image sequence | Preserve capture order. Without timestamps, leave speed and elapsed time unknown. |
+| Live stream | Record dropped frames. If a reconnect or clock reset breaks continuity, start a new sequence. |
+
+Keep sources separate. Continue sampling when movement stops so stationary objects stay visible.
 
 </details>
 
-**Working today** — the [desktop replay](DATA.md#optional-desktop-replay) groups synthetic motion hits separately from camera capture.
+<a name="2-local-storage"></a>
 
-## 1. Image capture
+<a id="open-part-2" name="user-content-open-part-2"></a>
 
-<details>
-<summary>What starts a burst?</summary>
+## 2. Frame handling
 
-<a id="open-part-1" name="user-content-open-part-1" href="#overview">↑ Back to overview</a>
-
-### Timer-triggered bursts
-
-**The timer is the only trigger for the indoor MVP.** The camera takes photos even if the feeder is empty or a bird sits still.
-
-1. **Start a burst** when the timer expires. Keep the first frame if usable.
-2. **Collect the JPEGs.** Record capture failures separately. Size the buffer and burst using measured free memory.
-3. **Save the burst locally.** Write one record for the burst. A wake with no usable photo produces no completed record.
-
-Two intervals describe the timing.
-
-- **Burst interval** — time from the start of one burst to the start of the next.
-- **Frame interval** — time between successive photos in the same burst.
-
-### What to measure during timer capture
-
-Use the [window trial](https://github.com/louisbove84/birds_of_play/issues/7) to check the view, then compare photos with independent observations during the [daylight test](https://github.com/louisbove84/birds_of_play/issues/6).
-
-- **Image quality** — look for detail, glare and blur through the window.
-- **Capture cost** — measure time to the first usable frame, time through file close, minimum free memory and bytes per burst.
-- **Coverage** — count empty bursts, repeated views and missed arrivals. If short visits fall between bursts, try a shorter burst interval.
-
-### Later options
-
-- **Optional motion filter** — if empty bursts use too much storage, compare a frame check against timer capture. Measure missed arrivals as well as writes avoided.
-- **Outdoor camera** — try a passive infrared (PIR) sensor to wake the camera for a burst. Camera detection remains the fallback.
-
-[↑ Back to overview](#overview)
-
-</details>
-
-## 2. Local storage
+- **Prepare** each image for the detector. Save the resize and padding settings so boxes map back to the original frame.
+- **Link** every result to its source frame. Keep the original recording separate from crops, predictions and corrections.
 
 <details>
-<summary>How do we save a burst and recover it after a restart?</summary>
+<summary>What do we keep if processing falls behind or storage fills?</summary>
 
-<a id="open-part-2" name="user-content-open-part-2" href="#overview">↑ Back to overview</a>
+Read files at the processing rate. Bound the live queue and report dropped frames, failed reads, delay and failed writes separately. Keep images, embeddings and credentials out of diagnostic logs.
 
-### Storage and recovery
+Reference retained clips by frame. For live input, save selected footage only when recording is enabled. Later review depends on which originals remain available.
 
-- **Indoor MVP** — store each burst’s JPEGs and one [event.json](DATA.md#proposed-on-device-record) together on microSD. Here, `event_id` identifies one saved burst, even if the photos show no motion.
-- **Visit links** — later, associate bursts with their visit when known. Several bursts can belong to one visit.
-- **Gallery** — show only successfully stored bursts. Start with a usable preview. Later, compare sharpness and exposure when choosing the best photo.
+Close files before publishing a recording. On restart, validate the references and isolate incomplete writes. When full, warn and stop saving by default. Optional rotation protects active writes, pinned evidence and pending exports.
 
-### Save and recover a burst
-
-1. Write photos to a staging directory.
-2. Flush and close the image files. Publish the completed manifest last.
-3. On boot, validate the manifest and every listed file before showing the burst.
-4. Quarantine incomplete bursts and report how many were found.
-
-### When space runs low
-
-- **By default**, stop saving new bursts and show a warning when free space reaches the reserve.
-- **If rotation is enabled**, remove the oldest completed, unprotected bursts first.
-- **Always** protect active writes from deletion. Pin owner-selected photos and pending training exports.
-
-### When a component fails
-
-- **Network outage.** Keep recording locally.
-- **Camera or card initialization failure.** Retry with bounded backoff. If retries fail, show degraded status and the last successful save.
-- **Stalls.** Use a watchdog.
-
-[↑ Back to overview](#overview)
-
-### Configuration and diagnostics
-
-- **Settings** — version the burst interval, burst size and retention settings. Version the feeder region and any detection thresholds when those features are enabled. Keep the last working configuration if a change is invalid.
-- **Device status** — show free space, uptime, reset cause, clock state and firmware version locally.
-- **Capture health** — show the last capture, dropped frames and failed writes.
-- **Logs** — keep secrets and photo contents out.
-
-[↑ Back to overview](#overview)
+**Camera example.** Save each timer burst offline as JPEGs on microSD, then publish [event.json](DATA.md#proposed-on-device-record) last. A burst is one recording. Gaps between bursts are unobserved. The [window trial](https://github.com/louisbove84/birds_of_play/issues/7) measures capture delay, free memory, storage and missed appearances.
 
 </details>
 
 <a name="3-bird-presence"></a>
+<a name="3-bird-detection"></a>
+<a name="3-animal-detection"></a>
 
-## 3. Bird detection
+<a id="open-part-3" name="user-content-open-part-3"></a>
+
+## 3. Object detection
+
+- **Locate** each visible object with a bounding box. Record its class, confidence score and detector version.
+- **Select** boxes using the configured classes and confidence thresholds. Pass their original coordinates and frame IDs to part 4.
 
 <details>
-<summary>Which birds are at the feeder, and what species are they?</summary>
+<summary>What does the tracker receive when nothing is detected?</summary>
 
-<a id="open-part-3" name="user-content-open-part-3" href="#overview">↑ Back to overview</a>
+| Frame | Observation |
+| --- | --- |
+| Two objects of the same class | Two separate boxes, even if one object is stationary. |
+| Clear view with no selected objects | A valid empty result. |
+| Dropped frame, blocked view or failed detection run | An observation gap. Presence is unknown. |
 
-**Two models, two jobs.** Start on the desktop with saved JPEGs. Capture continues even if inference fails.
-
-1. **Detect birds.** Run the detector on each frame. Keep boxes labeled `bird` and their scores. Use the boxes in the feeder region to determine presence and, later, track individual birds.
-2. **Identify species.** Crop each accepted bird box separately. Classify the clearest crops. Leave the species unknown when uncertain.
-
-**Presence comes from the boxes.** Set both thresholds on validation data and [release them with the detector](#user-content-model-promotion).
-
-| Observation | Evidence in the feeder region | Tracker action |
-| --- | --- | --- |
-| Present | Clear view with a bird box at or above the acceptance threshold | Confirm arrival or continue the visit. |
-| Empty | Clear view and successful inference with no bird box above the rejection threshold | Count toward departure. |
-| Unclear | Best score between thresholds, blocked view, missing frame or failed inference | Keep the visit open and reset the empty timer. |
-
-**Example** — Two birds share the feeder. The detector finds both, but only one crop is clear enough to identify. That gives two boxes, one known species and one occupied feeder.
-
-[↑ Back to overview](#overview)
+Check [detector class coverage](https://huggingface.co/PekingU/rtdetr_r18vd/blob/main/config.json) on representative footage. If the detector can locate an object without classifying it, allow an unknown class. Retain weak and empty examples for review. Apply any region rule separately when counting visits.
 
 </details>
 
-## 4. Visit tracking
+<a name="4-visit-tracking"></a>
+<a name="4-tracking-and-identity"></a>
+
+<a id="open-part-4" name="user-content-open-part-4"></a>
+
+## 4. Tracking and Re-ID
+
+- **Track** an object by linking its boxes across frames. Log its path, gaps and first and last sightings under a track ID.
+- **Encode** clear views of the object as numerical features. Describe the whole image crop first, then compare smaller regions when useful.
+- **Match** the new track to a profile, a collection of tracks that likely show the same object. Leave uncertain matches open for review.
+
+### First offline tracking test
+
+Feed the tracker [synthetic boxes](DATA.md#offline-tracking-observations) for two objects. One stops while the other leaves. Expect two paths, with the stationary object keeping its ID. A missing frame leaves a gap.
+
+Interrupt the run while both tracks are active. Resume and check for the same paths, IDs and observation counts as an uninterrupted run. Repeat with another accepted class label and the same geometry and timing. The paths should be unchanged.
 
 <details>
-<summary>Occupancy tracker · When does a visit start and end?</summary>
+<summary>Track · How do we follow an object through a crossing?</summary>
 
-<a id="open-part-4" name="user-content-open-part-4" href="#overview">↑ Back to overview</a>
+### Following a path
 
-**Count one visit from confirmed arrival until the feeder is confirmed empty.** A second bird joining the first keeps the same visit open.
-
-- **Occupancy tracker** — combine successive presence decisions to confirm arrival and departure.
-- **Visit manager** — open and close visits and link any photo bursts to the current visit.
-- **Bird tracker, later** — link boxes across frames within one visit. Occupancy uses rules and needs no separate model.
-
-### Occupancy tracker
-
-A confirmed sighting opens a visit. Continue checking images on a timer, even when the bird sits still. Time without an image provides no evidence that the feeder is empty.
+Predict each active track’s next position. Match each box to at most one track and each track to at most one box per frame. Use location, overlap, class compatibility and elapsed time when available.
 
 ```mermaid
 flowchart TD
-    Open["Confirmed arrival"] --> Visit["Assign visit ID"]
-    Visit --> Sample["Check on a timer"]
-    Sample --> State{"Clearly empty?"}
-    State -->|No| Reset["Reset empty timer"]
-    Reset --> Sample
-    State -->|Yes| Confirm{"Long enough?"}
-    Confirm -->|No| Sample
-    Confirm -->|Yes| Close["Close the visit"]
+    B["Current boxes"] --> A["Associate observations"]
+    T["Existing tracks"] --> A
+    A --> M["Clear match"]
+    A --> N["New subject"]
+    A --> U["Lost or ambiguous"]
+    M --> H["Extend path"]
+    N --> I["Start track"]
+    U --> W{"Continuity recovered?"}
+    W -->|Yes| H
+    W -->|No| E["End old track"]
 ```
 
-- **Occupied** — reset the empty timer. Link the arrival burst, if available, and any new bursts to the same visit.
-- **Unclear or missing frame** — keep the visit open. Discard any partial run of empty observations.
-- **Empty** — require consecutive clear observations before closing. Use labeled footage to tune how long the feeder must remain visibly empty.
+Keep predicted positions separate from actual sightings. Allow a brief gap for occlusion. If a crossing stays ambiguous, end the old paths and flag the break. End tracks at hard cuts. For speed estimates, compensate for camera movement and use pixels per second unless the scene is calibrated.
 
-[↑ Back to overview](#overview)
+</details>
+
+<details>
+<summary>Track · How do tracks, visits and identities differ?</summary>
 
 <a name="user-content-visit-track-and-bird-ids"></a>
+<a name="user-content-visit-track-and-animal-ids"></a>
+<a name="user-content-visit-track-and-subject-ids"></a>
 
-### Visit, track and bird IDs
+### Visit, track and subject IDs
 
-The [tracking sequence](PLAN.md#how-we-count-visits) uses presence observations to count visits before it follows individual birds.
-
-| ID | When to assign it |
+| [Identifier](DATA.md#tracking-identifiers) | What it describes |
 | --- | --- |
-| `visit_id` | Once at confirmed arrival. Reuse it until the feeder clears. |
-| `track_id` | Later, once per continuous path within a visit. Record first and last sightings. Start a new track for another bird or after losing continuity. |
-| `bird_id` | Future re-identification may link tracks across visits. Keep it unknown without evidence beyond a species match. |
+| `track_id` | One continuous path in a sequence. |
+| `visit_id` | One period of occupancy in a region, possibly involving several objects. |
+| `profile_id` | Tracks the system believes belong to the same individual. |
+| `subject_id` | An identity supported by independent evidence. |
 
 ### Example with tracking enabled
 
-Imagine two overlapping birds. The diagram shows two bursts from one visit. The tracker also saw a bird at each check between them. The times come from observations in this example.
+Three objects enter together. After the region clears, the third returns. An independent label links T3 and T4 to the same subject. The two visits stay separate.
 
 ```mermaid
 flowchart TD
-    E1["Burst E1"] --> V["Visit V1"]
-    E2["Burst E2"] --> V
-    V --> A["Track T1"]
-    V --> B["Track T2"]
-    A --> X["Seen 0–15 s"]
-    B --> Y["Seen 8–20 s"]
+    V1["Visit V1"] --> P["Track T1"]
+    V1 --> D["Track T2"]
+    V1 --> C["Track T3"]
+    V2["Visit V2"] --> R["Track T4"]
+    C --> K["Subject S7"]
+    R -->|Verified return| K
 ```
-
-- **At 8 s**, the second bird arrives. The bird tracker starts T2 within V1.
-- **At 15 s**, T1 ends. The second bird is still present, so V1 stays open.
-- **After 20 s**, the camera must confirm an empty feeder before closing V1. The next arrival starts V2, even if the same bird returns.
-
-**Returning birds, later** — A future re-identification model could link T1 to a track in V2. Validate it against known individuals first. A confirmed return shares a `bird_id` across two visits. A species match alone leaves identity unknown.
-
-### Counting limits
-
-- A brief departure between samples can merge visits.
-- An obstruction can split one bird’s path into multiple tracks.
-- Report visits and tracks separately from unique birds. [Motion hits](DATA.md#events-and-visits) alone cannot establish a visit.
-
-[↑ Back to overview](#overview)
 
 </details>
 
-## 5. Review and learning
+<details>
+<summary>Optional occupancy · When does a visit end?</summary>
+
+<a name="user-content-occupancy-tracker"></a>
+
+### Occupancy tracker
+
+Choose a region and a rule for inclusion, such as the bottom center of a box falling inside a polygon. One visit stays open while any selected object remains there. The first offline test should produce one visit if counting is enabled.
+
+```mermaid
+flowchart TD
+    F["Frame and region"] --> S{"Observation?"}
+    S -->|Present| P["Open or continue visit"]
+    S -->|Unclear| U["Keep current state"]
+    P --> R["Reset empty timer"]
+    U --> R
+    S -->|Empty| Q{"Clear long enough?"}
+    Q -->|Yes| C["Close any open visit"]
+    Q -->|No| W["Wait for more evidence"]
+```
+
+- **Present** — At least one target meets the acceptance threshold.
+- **Empty** — A clear frame was processed successfully and no target exceeds the lower rejection threshold. Close only after sustained clear evidence.
+- **Unclear** — A borderline result without an accepted target, a gap or a blocked view resets the empty timer. If the clip ends, departure time remains unknown.
+
+Tune thresholds and duration on labeled footage. Sparse sampling can miss a brief exit.
+
+</details>
 
 <details>
-<summary>How do reviewed photos improve the next model?</summary>
+<summary>Encode · How do whole objects and local parts become comparable?</summary>
 
-<a id="open-part-5" name="user-content-open-part-5" href="#overview">↑ Back to overview</a>
+<a name="user-content-re-identification"></a>
 
-**Continual learning starts with saved photos.** Desktop teachers suggest boxes and species for review. Each student learns one task. Teacher suggestions never change visits or install a model.
+### Re-identification
+
+Select sharp crops from a reliable track. Each crop is the part of the frame inside an object’s box. A visual encoder turns the crop into a vector of numbers describing its appearance. Mask the background when reliable.
+
+#### Interchangeable visual encoders
+
+**DINOv3 Small** (ViT-S/16) is the preferred candidate. **DINOv2 Small** (ViT-S/14) is the comparison baseline. Neither has been evaluated here.
+
+Each encoder adapter applies its own preprocessing and returns a normalized whole-crop vector. It can also return a grid of local vectors with positions. A patch can capture a distinctive marking without identifying a named body part. Explicit part segmentation would be a separate experiment.
+
+**Keep reference galleries separate.** A gallery holds the example features used to recognize returning objects. Use the same encoder checkpoint, preprocessing and extraction settings for queries and references. Rebuild the gallery from retained crops when those change. If compatible references are unavailable, defer matching and keep the track.
+
+</details>
+
+<details>
+<summary>Match · When do we reuse a profile or start a new one?</summary>
+
+#### Matching a track
+
+1. **Search the gallery.** Rank profiles by cosine similarity between whole-crop vectors from several views. Try up to five distinct candidates.
+2. **Optionally compare patches.** Match foreground patches from similar views that select each other as nearest neighbors. Keep the original ranking if too few pairs agree.
+3. **Decide.** Require a strong score and a clear lead over alternatives. Tune both limits on validation footage. Similarity scores are not probabilities.
+
+```mermaid
+flowchart LR
+    E["Selected encoder"] -->|Global| S["Shortlist IDs"]
+    G["Compatible gallery"] --> S
+    E -.->|Patches| P["Rerank shortlist"]
+    S -.-> P
+    S -->|Global only| Q{"Strong match?"}
+    P -.-> Q
+    Q -->|Yes| R["Update profile"]
+    Q -->|No| N{"Usable, consistent track?"}
+    N -->|Yes| C["Create profile"]
+    N -->|No| U["Unassigned"]
+```
+
+Start with an empty gallery. A reliable first track can create a profile without enrollment. Prefer a duplicate profile to a false merge. Conflicting views or simultaneous claims on one ID go to review. Only [independent evidence](DATA.md#identity-evidence) verifies an identity.
+
+An optional integration can link an independently verified external record. Appearance alone cannot establish a real-world identity.
+
+**People** — Default to session-local tracking. Use consented footage and pseudonymous IDs for cross-session experiments. Exclude bystanders from galleries and training exports.
+
+</details>
+
+<details>
+<summary>History · How can a mistaken match be reversed?</summary>
+
+#### Reassessing historical matches
+
+New observations, corrections or approved models can trigger another pass over prior tracks. Automatically reconcile strong matches. Flag conflicts with verified evidence and keep ambiguous profiles separate for review.
+
+For example, linking P7 and P9 combines their histories without deleting either ID. Recompute summaries from the original tracks, counting each once. Publish links and summaries together as a new [interpretation revision](DATA.md#interpretation-revisions).
+
+If processing fails, keep the last complete revision. Rollback restores the earlier links, summaries and observation cutoff. Newer evidence remains available. The deployed model stays unchanged.
+
+</details>
+
+<a id="open-part-5" name="user-content-open-part-5"></a>
+
+## 5. Review and learning
+
+- **Review** the original frames to correct missing boxes, broken paths and mistaken matches.
+- **Train** a candidate model with examples appropriate to its task. Keep predictions and verified labels separate.
+- **Evaluate** the candidate against a baseline on the same held-out recordings.
+- **Release** an approved detector to part 3 or an approved encoder to part 4. Keep the previous version available.
+
+<details>
+<summary>Review · How does a mistake become a training example?</summary>
+
+### From a frame to a training example
+
+Suppose the tracker swaps IDs in frame 42. Check the original frame and boxes. If both boxes are correct, preserve them and correct the association. Withdraw the mistaken pairing from recognition training and recheck affected profiles.
+
+```mermaid
+flowchart TD
+    F["Review video"] --> B["Correct boxes and misses"]
+    B --> D["Detector examples"]
+    B --> T["Check paths"]
+    T --> P{"Relationship verified?"}
+    P -->|Yes| I["Same or different pairs"]
+    P -->|No| U["Hold out of Re-ID training"]
+    I --> E["Encoder examples"]
+```
+
+- **Detector** — Use reviewed boxes and confirmed empty frames. Sample confident predictions, misses and uncertain results.
+- **Encoder** — Use verified same-individual and different-individual pairs, including lookalikes. A continuous track alone cannot verify a return.
+
+Keep [source and revision references](DATA.md#teacher-predictions) so a reviewer can trace each example back to its crop and frame. Keep related observations in the same [dataset split](DATA.md#how-to-split-and-protect-the-data).
+
+</details>
+
+<details>
+<summary>Train · Which models and training methods should we compare?</summary>
 
 <a name="user-content-desktop-teachers-and-student-models"></a>
 
 ### Desktop teachers and student models
 
-**RT-DETR R18 suggests bird boxes. BioCLIP 2 ranks species for each crop.** Both run on the desktop. The [XIAO ESP32-S3 Sense](https://www.seeedstudio.com/XIAO-ESP32S3-Sense-p-5639.html) proposed for [trial #7](https://github.com/louisbove84/birds_of_play/issues/7) has limited space.
+Test these candidate models on saved clips first. A teacher supplies examples or scores to train a smaller student for constrained hardware.
 
-- **8 MB flash** shared by firmware and models.
-- **8 MB PSRAM** shared by [capture](https://github.com/espressif/esp32-camera) and inference, plus [512 KB internal SRAM](https://docs.espressif.com/projects/esp-idf/en/v5.0/esp32s3/hw-reference/chip-series-comparison.html).
-- **[microSD slot](https://wiki.seeedstudio.com/xiao_esp32s3_sense_filesystem/)** supports a separate FAT32 card up to 32 GB. It adds no RAM.
+| Task | Desktop model | Weight file | Student output |
+| --- | --- | ---: | --- |
+| Detection | [RT-DETR R18](https://huggingface.co/PekingU/rtdetr_r18vd) | [80.9 MB](https://huggingface.co/PekingU/rtdetr_r18vd/tree/main) | Boxes, classes and scores |
+| Re-ID candidate | [DINOv3 Small](https://huggingface.co/facebook/dinov3-vits16-pretrain-lvd1689m) | [Checkpoint files](https://huggingface.co/facebook/dinov3-vits16-pretrain-lvd1689m/tree/main) | Global vector, optional patch vectors |
+| Re-ID baseline | [DINOv2 Small](https://huggingface.co/facebook/dinov2-small) | [88.2 MB](https://huggingface.co/facebook/dinov2-small/tree/main) | Global vector, optional patch vectors |
+| Optional class labels | [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) | [1.71 GB](https://huggingface.co/imageomics/bioclip-2/tree/main) | None planned |
 
-| Model | File size | vs. total flash | Recommendation |
-| --- | ---: | ---: | --- |
-| [RT-DETR R18](https://huggingface.co/PekingU/rtdetr_r18vd) | [80.9 MB](https://huggingface.co/PekingU/rtdetr_r18vd/tree/main) | ≈10× | Desktop · bird boxes |
-| [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) | [1.71 GB](https://huggingface.co/imageomics/bioclip-2/blob/main/open_clip_model.safetensors) | ≈200× | Desktop · top three local species |
-| Detection student | Unmeasured | — | Test a small detector that outputs boxes |
-| Species student · 224×224 | ≈1.0 MB | ≈12% | Estimate for an INT8 MobileNet V1 |
+**Optional classification** — Choose a classifier suited to the application. The biological classifier above is one example. [Class labels](DATA.md#class-labels) can prioritize review but cannot establish identity.
 
-**Camera fit is unproven.** Measure both exported models while saving bursts.
+**DINOv2 baseline storage example** — At 224 × 224, one [384-value](https://huggingface.co/facebook/dinov2-small/blob/main/config.json) FP32 global vector takes 1.5 KiB. The 16 × 16 patch grid adds 384 KiB. Only load reference patches for shortlisted IDs.
 
 <details>
-<summary>How we estimated size and what to measure</summary>
+<summary>Deployment and licensing checks</summary>
 
-- **Species estimate** — Compare file sizes with 8 MiB before [partitioning](https://docs.espressif.com/projects/esp-idf/en/stable/esp32s3/api-guides/partition-tables.html). Expanding [ST's 982 KB classifier](https://github.com/STMicroelectronics/stm32ai-modelzoo/blob/v4.1.0/image_classification/mobilenetv1/ST_pretrainedmodel_public_dataset/tf_flowers/mobilenetv1_a050_224_fft/mobilenetv1_a050_224_fft_int8.tflite) from five outputs to an illustrative 50 species adds about 23 KB.
-- **Training** — A smaller network and INT8 weights save space. [Distillation](#user-content-when-to-try-knowledge-distillation) tests whether teacher scores improve accuracy at that size.
-- **Desktop compute** — [RT-DETR](https://github.com/lyuwenyu/RT-DETR) reports 60 GFLOPs at 640×640. The [BioCLIP 2 image encoder](https://huggingface.co/imageomics/bioclip-2/blob/main/open_clip_config.json) costs roughly 162 GFLOPs at 224×224.
-- **Reference only** — [ST's 224×224 MobileNet V1 at half width](https://github.com/STMicroelectronics/stm32ai-modelzoo/blob/v4.1.0/image_classification/mobilenetv1/README.md) used 813 KiB of weight flash, 457 KiB of inference RAM and 478 ms per flower image on an STM32H7. Measure RAM, latency, energy and failed saves on the XIAO with inference off and on.
-
-</details>
-
-<details>
-<summary>Can we ship these models in a paid product?</summary>
-
-- **RT-DETR R18** — Yes, without retraining. Include [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0), keep applicable notices and mark modified files.
-- **BioCLIP 2** — Yes, without retraining. Include the copyright notice and [MIT license](https://opensource.org/license/mit).
-- **[BirdClass-NA](https://huggingface.co/houlette/birdclass-na)** — Benchmark only ([349 MB](https://huggingface.co/houlette/birdclass-na/tree/main), ≈40× flash). Its [CC BY-NC 4.0 weights](https://creativecommons.org/licenses/by-nc/4.0/legalcode.en) remain noncommercial after fine-tuning. Without separate rights, exclude its weights and predictions from the product and [student training](DATA.md#teacher-predictions).
-- **Students** — Verify the starting weights, training data and runtime licenses before shipping.
+- The proposed [XIAO ESP32-S3 Sense](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) has 8 MB flash and 8 MB PSRAM. None of these checkpoints fits in flash. A microSD card adds storage. Measure student size, peak RAM, latency and dropped frames during capture.
+- **DINOv3** — Review the [DINOv3 license and access terms](https://huggingface.co/facebook/dinov3-vits16-pretrain-lvd1689m) separately before use or redistribution.
+- **RT-DETR and DINOv2** — For [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) redistribution, include the license, retain applicable notices and mark changes.
+- **BioCLIP 2** — Retain the copyright and [MIT](https://opensource.org/license/mit) notices. Check dataset, student and runtime terms separately.
 
 </details>
-
-#### How the students learn
-
-Review the full frame before making crops. Correct missed, duplicate or misplaced boxes and check predicted empty frames.
-
-```mermaid
-flowchart TD
-    F["Saved frame"] --> D["RT-DETR R18"]
-    D --> R["Review boxes and misses"]
-    R -->|Reviewed frames and boxes| P["Detection student"]
-    R -->|One crop per bird| B["BioCLIP 2"]
-    B --> S["Review top three"]
-    S -->|Confirmed or corrected| C["Species student"]
-    S -->|Unsure| U["Species unknown"]
-```
-
-- **Detection** — Train on [reviewed bird boxes and clear negatives](DATA.md#detection-labels). A confirmed box counts even if the species is unknown.
-- **Species** — Use only identified crops for the baseline. Keep [teacher suggestions and owner corrections](DATA.md#teacher-predictions) separate.
-- **Release** — The owner [approves each student](#user-content-model-promotion) independently.
-
-[↑ Back to overview](#overview)
-
-### From mistakes to a candidate
-
-1. **Find mistakes.** Review uncertain frames. Sample confident detections and predicted empties to catch errors both detector versions share.
-2. **Build a versioned dataset.** Begin with owner-reviewed examples. Keep each visit in one split. Test pseudo-labels separately after spot checks.
-3. **Train a candidate.** Mix earlier and recent conditions. Tune thresholds on validation data. Freeze the model, preprocessing and thresholds together.
-4. **Compare versions.** Replay the same [held-out sequences](DATA.md#how-to-split-and-protect-the-data) through both versions. Keep the occupancy rules fixed. Count visits missed between bursts separately from birds missed in saved frames.
-
-<a name="user-content-model-promotion"></a>
-
-### Model promotion
-
-**Every replacement needs owner approval.** Set the [release criteria](DATA.md#model-release-record) before testing. A passing candidate goes to the owner for comparison with the active version. Failed checks, missing evidence or a pending decision leave the active version in place.
-
-```mermaid
-flowchart TD
-    E["Test both versions"] --> G{"All checks pass?"}
-    G -->|No| K["Keep active version"]
-    G -->|Yes| R["Review comparison"]
-    R --> O{"Owner approves?"}
-    O -->|No or pending| K
-    O -->|Yes| A["Install approved model"]
-    A --> M["Monitor results"]
-    M -->|Regression| B["Request rollback"]
-    M -->|New examples| N["Return to review"]
-```
-
-#### What the owner compares
-
-- **Quality** — Set task-specific limits and require a measurable gain. For detection, check recall, false positives and unclear results.
-- **Coverage** — require enough independent visits or recording days to support the comparison. Show errors by condition so gains in daylight cannot hide regressions in glare or winter light.
-- **Device fit** — test the packaged model on the target hardware. Compare latency, peak memory, dropped frames and failed saves against the capture budget.
-- **First release** — with no active model to beat, use the absolute quality and hardware limits. The owner reviews the results and approves the baseline.
-
-#### How the model changes
-
-1. **Approve the exact version.** The owner reviews the comparison and approves the tested package. A changed package or baseline requires a fresh comparison and approval.
-2. **Install locally.** The owner transfers the package during local maintenance. Verify its digest against the approved record and test loading it. If either check fails, keep the current version. Switch between bursts once any open visit closes. Retain the last working package locally.
-3. **Check live results.** Sample new predictions for mistakes and watch inference failures and capture delays. If inference breaks, report unclear observations and keep saving bursts.
-4. **Roll back with approval.** Show the regression alongside the previous version's results. Restore that version only after the owner approves. Record the reason and return the failure cases to review.
-
-#### Worked example
-
-**Illustrative frame-level check.** Suppose the detector must reach 95% recall, gain at least 2 percentage points over the active model and flag at most 2% of clear empty frames. All three see the same 200 bird frames and 1,000 empty frames.
-
-| Model | Bird frames found | False positives | Decision |
-| --- | --- | --- | --- |
-| Active v1 | 190/200 (95%) | 10/1,000 (1%) | Baseline |
-| Candidate v2 | 198/200 (99%) | 31/1,000 (3.1%) | Reject. Too many false alarms. |
-| Candidate v3 | 196/200 (98%) | 8/1,000 (0.8%) | Pass these three checks. Await remaining checks and owner approval. |
-
-A positive frame marked unclear counts as a miss. Check the rate of unclear results on empty frames too, so a model cannot hide false alarms by withholding every decision. Set real limits from labeled footage and hardware measurements.
-
-[↑ Back to overview](#overview)
-
-### Separate model decisions
-
-- **Detection** — compare box precision and recall against reviewed boxes. Also check missed, split and merged visits.
-- **Species** — compare per-species results on identified birds. A species release updates only the species model.
-- **Tracking, later** — check for switched or broken tracks when birds overlap.
-
-<a name="user-content-species-identification"></a>
-
-### Species identification
-
-1. **Select the clearest views.** Favor sharp, well-exposed photos that show the bird's markings. Skip near-duplicates. Keep another view when it shows a different bird or a useful angle.
-2. **Predict the species** for each selected bird crop. Keep the model version, prediction and confidence score together. Never apply one label to the whole burst.
-3. **Check for disagreement.** If different views of the same bird yield conflicting predictions, send them to the owner together, even if the scores are high.
-
-```mermaid
-flowchart TD
-    P["Species prediction"] -->|High, no conflict| C["Candidate pool"]
-    P -->|Low or conflicting| Q["Review queue"]
-    C -.->|Spot check| R["Owner review"]
-    Q --> R
-    R -->|Confirm or correct| H["Human label"]
-    R -->|Unsure or no bird| U["No species label"]
-```
-
-**Example** — a burst has five similar photos of a finch and one clear side view. The model predicts house finch on the best of the five and purple finch on the side view. Show those two photos together and let the owner identify the bird or leave it unknown.
-
-Species predictions and corrections never decide when a visit starts or ends.
-
-### When a photo can enter species training
-
-1. **Start with human labels.** Train the first baseline using only species labels the owner confirmed or corrected. Low-confidence photos wait for review. High-confidence guesses stay in a separate candidate pool.
-2. **Spot-check the candidates.** Randomly sample across predicted species, lighting and model versions. Measure how often the owner agrees at each score range before choosing a confidence threshold. Keep unproven groups out of training.
-3. **Test the added photos.** Train a second model with the same human labels plus eligible model-labeled candidates. Keep other training settings fixed. Compare both models on the same [held-out visits](DATA.md#how-to-split-and-protect-the-data). Check which species improve or regress before adopting a change.
 
 <a name="user-content-when-to-try-knowledge-distillation"></a>
 
 ### When to try knowledge distillation
 
-Test each student separately. For detection, match teacher and student boxes on the same frame before comparing their scores. For species, compare rankings on the same crop.
+If a smaller model is needed, hold student architecture, training budget and test clips fixed. Compare one change at a time.
 
-1. **Hold the baseline fixed.** Use the same reviewed data, student architecture, training settings and splits. [Record the teacher signal](DATA.md#teacher-predictions).
-2. **Change one thing.** Add the teacher's scores to the human labels. Keep the experiment with extra model-labeled photos separate.
-3. **Check the gain.** Compare box quality or per-species errors on the same held-out visits. The winner still needs release checks and owner approval.
+| Experiment | Training signal |
+| --- | --- |
+| Supervised baseline | Reviewed boxes or independently verified relationships |
+| Pseudo-labeling | Baseline plus a separate, spot-checked pool of model suggestions |
+| Distillation | Baseline plus teacher scores on aligned boxes or similarities for the same crop pairs |
 
-[↑ Back to overview](#overview)
+</details>
 
-### Serve and power
+<details>
+<summary>Evaluate · What would justify switching encoders?</summary>
 
-- **Local gallery** — browse saved bursts and open the best photo. Show the last observation and group bursts by visit once tracking is available.
-- **Clock errors** — show bursts with unsynchronized timestamps separately.
-- **Live view** — prioritize capture over streaming.
+Compare whole-crop features first. Use the same reference images and query tracks from separate visits. Hold evaluation identities out of training. Include newcomers absent from the gallery.
 
-| Mode | Viewing and sync | Capture |
-| --- | --- | --- |
-| Indoor USB | Local access while powered, on-demand preview | Scheduled bursts |
-| Outdoor battery | Short scheduled or manually started sessions | Wake, capture, save, sleep |
-| Outdoor solar | Extend sessions only when measured energy allows | Same sleep policy with battery monitoring |
+Tune each encoder on validation data to the same false-match limit for newcomers, then freeze the thresholds. Score once per track. Report correct returns, wrong links, missed returns and false matches, with counts by condition. Measure latency and peak memory on the same hardware.
 
-A sleeping camera cannot answer web requests.
+Prefer more correct returns within the agreed limits. Test patch matching separately with the encoder fixed.
 
-- Show the last sync time and next planned session on the paired client.
-- Allow manual wake for maintenance.
-- Test firmware rollback and recovery from interrupted model transfers.
+<a name="user-content-worked-example"></a>
 
-### Access and feedback
+#### Worked example
 
-- **Authenticated users** can view photos and live video.
-- **Only the owner** can approve local pairing, correct labels, change settings, authorize exports and install or restore a model.
-- **The training computer** can pull approved data. It cannot write labels or install models.
+Suppose a test allows one false match among 20 newcomers. Score both modes on the same 20 known returns and 20 newcomers before human review.
 
-Avoid public routes, shared default credentials and automatic uploads.
+| Matching mode | Correct returns | Wrong ID | Missed returns | False matches on newcomers |
+| --- | ---: | ---: | ---: | ---: |
+| Global only | 15 | 1 | 4 | 1 |
+| Global + patches | 18 | 0 | 2 | 3 |
 
-### Optional training export
+**Keep global matching alone.** Patch matching finds three more returns but exceeds the false-match limit. These numbers are illustrative.
 
-The owner can enable a daily **read-only pull**. Copying a photo leaves its review status unchanged. The development computer selects eligible examples from its own copy for later training runs. The camera accepts no inbound pushes from that computer.
+</details>
+
+<details>
+<summary>Release · What happens if a model fails its checks?</summary>
+
+<a name="user-content-model-promotion"></a>
+
+### Model promotion
+
+Define [release criteria](DATA.md#model-release-record) before testing. Check detector precision and recall, tracking breaks and ID switches, visit errors and recognition accuracy separately.
 
 ```mermaid
 flowchart TD
-    subgraph device["Camera"]
-        Events["Saved bursts"] --> Data["Selected data"]
-        Edits["Label edits"] --> Data
-    end
-    subgraph computer["Development computer"]
-        Pull["Read-only pull"] --> Copy["Verify local copy"]
-        Copy --> Cursor["Advance cursor"]
-        Copy --> Select["Check eligibility"]
-        Select --> Train["Train and evaluate"]
-    end
-    Data --> Pull
+    E["Compare versions"] --> G{"All checks pass?"}
+    G -->|No or incomplete| K["Keep active version"]
+    G -->|Yes| R["Review comparison"]
+    R --> O{"Owner approves?"}
+    O -->|No or pending| K
+    O -->|Yes| A["Load approved package"]
+    A -->|Load fails| K
+    A -->|Success| M["Monitor results"]
+    M -->|Regression| B["Request rollback"]
+    M -->|New examples| N["Return to review"]
 ```
 
-1. While the camera is awake, copy the [selected data](DATA.md#optional-training-export), including new bursts and later label edits.
-2. Verify the photos and save the copy to persistent storage.
-3. Only then update the client's saved position in the change history (the change cursor).
-4. After confirming the export, the owner can release pinned items.
-
-If the client misses a window, retry without duplicating data.
-
-[↑ Back to overview](#overview)
+- **Approve** — The owner initially reviews each replacement. Automatic deployment requires explicit opt-in after evaluation has proved reliable. Incomplete checks leave the current model active.
+- **Activate** — Switch between sequences. Verify the package, thresholds and matching gallery together. Keep the previous version. Model rollback requires a fresh comparison and approval.
+- **Monitor** — A failed detector leaves presence unclear. A failed encoder leaves identity unknown. Preserve retention settings.
 
 </details>
+
+<details>
+<summary>Access · Who can use the data?</summary>
+
+### Access and training export
+
+- **Viewers** can inspect authorized recordings and tracks. Keep reference galleries and exports private.
+- **The owner** controls access, retention, identity decisions, model changes and exports. Disable automatic uploads.
+- **The development computer** can [pull approved examples and corrections](DATA.md#optional-training-export) when enabled. Verify each copy before advancing the sync position. Retry interrupted transfers without duplicating records. The connection is read-only. Training export grants no installation authority.
+
+</details>
+
+<a id="open-part-6" name="user-content-open-part-6"></a>
+
+## 6. Behavior analysis
+
+- **Summarize** activity using paths, visits and recurring profiles. Report which observations support each finding.
+- **Compare** current activity with a learned routine or a user-defined rule. Record why a result stands out.
+
+<details>
+<summary>How do we distinguish unusual behavior from missing evidence?</summary>
+
+| Capability | Example finding |
+| --- | --- |
+| Activity summaries | P7 appeared on four separate visits. |
+| Recurring patterns | Most observed arrivals for P7 were in the morning. |
+| Associations | P7 and P9 repeatedly appeared together in the same region. |
+| Anomalies | P7 stayed longer than usual for comparable visits. |
+
+A long stop can exceed a user’s limit yet be routine for that profile. Report the rule match and the learned deviation separately. Co-occurrence alone cannot establish an interaction.
+
+Compare periods with similar coverage. A camera outage leaves attendance unknown. Two snapshots cannot establish continuous presence between them.
+
+Keep the [baseline or rule version](DATA.md#behavior-findings) and supporting tracks with each finding. Recompute affected summaries when profiles change. Prediction is a later capability.
+
+</details>
+
+## Workload placement
+
+Keep capture local. Run the six parts on one machine or distribute them according to available resources and data permissions.
+
+<details>
+<summary>Where does work run, and how do retries avoid duplicate tracks?</summary>
+
+Reserve memory and storage bandwidth for capture. Prefer local processing. Check permissions, inputs and model compatibility before comparing memory, compute, queue delay and transfer cost. Cloud processing requires explicit authorization for the data involved.
+
+Keep each sequence and its tracker state together. Resume from a consistent checkpoint or replay from the start. If a worker disconnects after writing a result, retry with the same input, stage and configuration IDs. Accept one complete result and exclude stale revisions.
+
+### Processing priorities
+
+Start with offline replay. As live sources become available, protect capture and let background tasks yield to live work.
+
+| Priority when resources compete | Example workload |
+| --- | --- |
+| Real-time | Maintain a live track while frames arrive. |
+| Near real-time | Update a visit summary after departure. |
+| Batch | Analyze saved sequences and summarize activity. |
+| Retrospective | Revisit older observations with a newly approved model. |
+
+</details>
+
+[Back to overview](#overview)
