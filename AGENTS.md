@@ -39,20 +39,22 @@ The **whole task** must be small, reversible, within named paths and fully verif
 
 ## Choose the workflow
 
+Use the matching installed skill from [engineering-skills](https://github.com/louisbove84/engineering-skills) when available. Without it, follow the rules here and the repository templates. The same scope, evidence and handoff rules apply.
+
 | Task | Skill | Result |
 | --- | --- | --- |
-| Turn an idea into a defined task | [scope-issue](.cursor/skills/scope-issue/SKILL.md) | A scoped issue or the decision needed to write it |
-| Act on an issue or existing PR | [implement-issue](.cursor/skills/implement-issue/SKILL.md) | A verified result or an explicit handoff |
-| Compare revisions | [benchmark-evaluate](.cursor/skills/benchmark-evaluate/SKILL.md) | Measurements and limitations |
-| Diagnose a failed check | [fix-ci](.cursor/skills/fix-ci/SKILL.md) | A verified repair or a specific blocker |
-| Respond to PR feedback | [address-review](.cursor/skills/address-review/SKILL.md) | A fix or answer for each review thread |
+| Turn an idea into a defined task | `scope-issue` | A scoped issue or the decision needed to write it |
+| Act on an issue or existing PR | `implement-issue` | A verified result or an explicit handoff |
+| Compare revisions | `benchmark-evaluate` | Measurements and limitations |
+| Diagnose a failed check | `fix-ci` | A verified repair or a specific blocker |
+| Respond to PR feedback | `address-review` | A fix or answer for each review thread |
 
 ## Keep decisions separate from proposals
 
 - [PLAN.md](PLAN.md) records confirmed product decisions and sequence. Only commit or push plan edits when a human explicitly asks to push them.
 - [ARCHITECTURE.md](ARCHITECTURE.md) describes the design. [DATA.md](DATA.md) defines replay inputs and the proposed event record.
 - Keep task checklists, estimates, experiments and unresolved choices in GitHub Issues. Never turn a suggestion, cost estimate or fixture value into a requirement without owner approval.
-- Update the relevant document when an approved decision changes. Keep shared instructions here and procedures in `.cursor/skills/`. Avoid extra planning files for ordinary changes.
+- Update the relevant document when an approved decision changes. Keep project rules here and reusable procedures in engineering-skills. Avoid extra planning files for ordinary changes.
 
 ## Writing readable Markdown
 
@@ -71,6 +73,37 @@ The **whole task** must be small, reversible, within named paths and fully verif
 - Leave `archive/` untouched during MVP development. Its removal is a separate task after the MVP works.
 - Require explicit scope for root Vercel files, archived code, the legacy UI, embedded firmware, species training, enclosure CAD, hosted services, subscriptions or a required home server.
 
+## Project checks
+
+- Use the [task template](.github/ISSUE_TEMPLATE/agent-task.md) for implementation issues and the [PR template](.github/PULL_REQUEST_TEMPLATE.md) for changes against `main`. Use conventional commit subjects of 50 characters or fewer.
+- For replay, test an isolated hit and hits before, at and after each [timing boundary](DATA.md#how-replay-groups-motion-hits). A hit at the confirmation deadline qualifies. A hit at the quiet deadline starts a new candidate.
+- For [burst storage](DATA.md#proposed-on-device-record), test missing photos and interrupted saves. Earlier completed bursts must remain readable.
+- Report masked failures or a check that still fails after two repair pushes. Pause that repair. A deployment failure does not expand scope.
+
+### Comparison inputs
+
+
+- **Synthetic hits** — run the [replay commands](README.md#try-the-activity-example) on the same hit log. Compare exact first and last hit times with the [worked example](DATA.md#worked-example) when using the supplied fixture.
+- **Timer bursts** — check that each completed record reopens with its JPEGs. Compare empty bursts, repeated views, missed arrivals, failed writes and bytes per burst. Count a visit as photographed only if a frame shows the bird.
+- **Recorded frames** — use an independent reference recording or timed observer log. Replay frames in timestamp order with the same feeder region and settings. For optional motion grouping, compare hit times before comparing grouped events.
+
+### Score observed visits
+
+Use this comparison only when a tracker produces visit intervals. Several timer bursts can show the same visit.
+
+1. Mark presence intervals independently. Include stationary birds, pairs, returns and possible false triggers such as glare, squirrels and moving branches.
+2. Match each reference interval to the earliest unused overlapping predicted visit in chronological order. Use each interval and prediction once at most.
+3. Count unmatched visits as misses. Flag merged visits. Separate split or duplicate detections from false activations. Recall is undefined with no reference visits.
+4. Report observation hours, visit count, misses, usable photos and false triggers per hour. Retain failure cases for replay. Measure a baseline before proposing targets.
+
+### Hardware checks by feature
+
+Use only the checks that apply to the issue.
+
+- **Capture** — test interrupted saves, restarts, network loss, a full card, invalid settings and an unset clock. Confirm that earlier completed records remain readable.
+- **Local review** — check the unsynchronized view. Measure dropped frames, capture latency and minimum free memory during viewing.
+- **Training export** — retry a failed transfer and verify that label corrections survive.
+- **Outdoor operation** — measure sleep and wake current, time to first usable photo and energy per event. Account for missed short visits, false wakes and viewing sessions.
 ## Show the result
 
 Post an image or a short video on the PR that shows the result at the tested commit. Link that evidence from the issue. For a standalone report, post it on the issue itself.
