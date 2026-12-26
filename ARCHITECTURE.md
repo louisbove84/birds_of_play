@@ -331,20 +331,28 @@ Tune the thresholds and duration on labeled video. Sparse images can miss a brie
 
 **Optional real-world identity.** An integration can attach a verified external record to a profile. When the integration is unavailable, discovery and tracking continue. Appearance alone cannot establish a real-world identity.
 
-The following matching pipeline is a proposed baseline.
+#### Interchangeable visual encoders
 
-1. **Encode once per crop.** Choose sharp, tight crops from a clean track. Mask the background when reliable. A frozen [DINOv2 Small](https://github.com/facebookresearch/dinov2/blob/main/MODEL_CARD.md) gives a global vector and a grid of patch vectors in one pass.
+**DINOv3 Small (ViT-S/16)** is the preferred experimental candidate. **DINOv2 Small (ViT-S/14)** is the comparison baseline. Neither has been evaluated on this project. The first offline tracking test needs neither model.
+
+The tracker supplies selected crops and their IDs. Each encoder adapter handles its own preprocessing and returns a normalized global vector per crop. If available, it also returns spatial patch vectors with their grid dimensions and locations in the crop. The matcher can use global vectors alone.
+
+**Keep galleries separate.** Version each feature set by checkpoint revision, preprocessing and feature extraction settings. Compare a query only with references produced by the same configuration, even when vector lengths match. Rebuild references from the original crops before switching encoders. If compatible references are unavailable, defer the match and preserve the track.
+
+#### Matching a track
+
+1. **Encode once per crop.** Choose sharp, tight crops from a clean track. Mask the background when reliable. Use the selected frozen encoder for both query and reference crops.
 2. **Shortlist individuals.** Rank profiles in the active gallery by cosine similarity of global vectors across views. Start with up to five distinct IDs. New references require no retraining.
 3. **Test patch matching.** Compare visible foreground patches across similar views. Try reranking the shortlist with patch pairs that are each other’s closest match by cosine similarity. No part labels are needed. With too few reliable pairs, keep the global ranking.
 4. **Update the profile.** Link a clear match automatically. If a coherent track has usable evidence but no clear match, start a separate profile even if it might be a duplicate. Leave unreliable or conflicting observations unassigned. Reserve [independent evidence](DATA.md#identity-evidence) for verification.
 
 ```mermaid
 flowchart LR
-    E["DINOv2 Small"] -->|Global| S["Shortlist IDs"]
-    G["Active profiles"] --> S
+    E["Selected encoder"] -->|Global| S["Shortlist IDs"]
+    G["Compatible gallery"] --> S
     E -.->|Patches| P["Rerank shortlist"]
     S -.-> P
-    S -->|Baseline| Q{"Strong match?"}
+    S -->|Global only| Q{"Strong match?"}
     P -.-> Q
     Q -->|Yes| R["Update profile"]
     Q -->|No| N{"Usable, consistent track?"}
@@ -405,17 +413,19 @@ These are candidate models for later experiments. The offline tracking test uses
 | Task | Desktop model | Weight file | Student output |
 | --- | --- | ---: | --- |
 | Detection | [RT-DETR R18](https://huggingface.co/PekingU/rtdetr_r18vd) | [80.9 MB](https://huggingface.co/PekingU/rtdetr_r18vd/tree/main) | Boxes, classes and scores |
-| Re-ID | [DINOv2 Small](https://huggingface.co/facebook/dinov2-small) | [88.2 MB](https://huggingface.co/facebook/dinov2-small/tree/main) | Global vector, optional patch vectors |
+| Re-ID candidate | [DINOv3 Small](https://huggingface.co/facebook/dinov3-vits16-pretrain-lvd1689m) | [Checkpoint files](https://huggingface.co/facebook/dinov3-vits16-pretrain-lvd1689m/tree/main) | Global vector, optional patch vectors |
+| Re-ID baseline | [DINOv2 Small](https://huggingface.co/facebook/dinov2-small) | [88.2 MB](https://huggingface.co/facebook/dinov2-small/tree/main) | Global vector, optional patch vectors |
 | Optional class labels | [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) | [1.71 GB](https://huggingface.co/imageomics/bioclip-2/tree/main) | None planned |
 
 **Optional classification** — Choose a classifier suited to the application. The biological classifier above is one example. [Class labels](DATA.md#class-labels) can prioritize review but cannot establish identity.
 
-**DINOv2 storage** — At 224 × 224, one [384-value](https://huggingface.co/facebook/dinov2-small/blob/main/config.json) FP32 global vector takes 1.5 KiB. The 16 × 16 patch grid adds 384 KiB. Only load reference patches for shortlisted IDs.
+**DINOv2 baseline storage example** — At 224 × 224, one [384-value](https://huggingface.co/facebook/dinov2-small/blob/main/config.json) FP32 global vector takes 1.5 KiB. The 16 × 16 patch grid adds 384 KiB. Only load reference patches for shortlisted IDs.
 
 <details>
 <summary>Deployment and licensing checks</summary>
 
 - The proposed [XIAO ESP32-S3 Sense](https://wiki.seeedstudio.com/xiao_esp32s3_getting_started/) has 8 MB flash and 8 MB PSRAM. None of these checkpoints fits in flash. A microSD card adds storage. Measure student size, peak RAM, latency and dropped frames during capture.
+- **DINOv3** — Review the [DINOv3 license and access terms](https://huggingface.co/facebook/dinov3-vits16-pretrain-lvd1689m) separately before use or redistribution.
 - **RT-DETR and DINOv2** — For [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0) redistribution, include the license, retain applicable notices and mark changes.
 - **BioCLIP 2** — Retain the copyright and [MIT](https://opensource.org/license/mit) notices. Check dataset, student and runtime terms separately.
 
@@ -468,7 +478,7 @@ flowchart TD
     M -->|New examples| N["Return to review"]
 ```
 
-1. **Compare one change.** Test global search with and without patch reranking on identical queries and references. Require a measurable gain within the false-match, latency and memory limits. Rebuild gallery features when the encoder changes.
+1. **Compare encoders first.** Use global vectors alone with identical source crops, separate reference and query visits, and the same unseen subjects. Tune each encoder’s threshold on validation data against the same false-match limit for newcomers, then freeze it. On held-out tracks, compare correct returns, wrong links, missed returns and false matches on newcomers. Report counts, latency and peak memory on the same hardware. Require more correct returns within the agreed limits before promoting a candidate. Test patch reranking separately with the encoder fixed.
 2. **Activate between sequences.** Verify the approved package, thresholds and gallery before switching. Keep the previous version. Model rollback requires a fresh comparison and approval.
 3. **Monitor failures.** A failed detector leaves presence unclear. A failed encoder leaves identity unknown. Keep the original retention policy.
 
