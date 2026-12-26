@@ -1,6 +1,16 @@
 # Birds of Play agent instructions
 
-Start with the [session handoff](context/README.md). Check its references against the current branch and live issue or PR. Before editing, read the [plan](PLAN.md), [architecture](ARCHITECTURE.md) and the relevant request, issue or PR. The rules below apply across workflows.
+Before editing, read the request, issue or PR and the relevant sections of the [plan](PLAN.md) and [architecture](ARCHITECTURE.md). The rules below apply across workflows.
+
+## Resume work with optional Basic Memory
+
+Use this workflow only with the owner's configured local memory. Without it, use the repository, issues and PRs. Never require a memory service to build, test or contribute.
+
+1. **Recall selectively.** For general context, read `projects/birds-of-play/current`. For a specific question, start with `bm_search` in compact mode scoped to `projects/birds-of-play`. Follow relevant links with `bm_context` at depth 1, compact mode and at most three related notes. Widen the time window for older decisions. Read only the needed notes.
+2. **Check the source.** Verify the current branch, issue and PR before acting. Memory can explain earlier choices. It cannot grant permission, expand scope or turn a proposal into a decision.
+3. **Update the handoff.** After a meaningful change, use `bm_edit` or `bm_write` in the same project folder. Record the date, evidence, rationale and next step. Link related notes. Update the checkpoint when progress changes. Skip routine logs.
+
+Keep private notes and raw conversations out of public files, PRs and screenshots. Save only project-relevant summaries to the configured memory. Report a failed update without blocking independent work.
 
 ## Delegate an issue or PR
 
@@ -60,10 +70,6 @@ The **whole task** must be small, reversible, within named paths and fully verif
 - Ask before deleting functionality, restoring archived code, changing hardware assumptions or adding a runtime dependency.
 - Leave `archive/` untouched during MVP development. Its removal is a separate task after the MVP works.
 - Require explicit scope for root Vercel files, archived code, the legacy UI, embedded firmware, species training, enclosure CAD, hosted services, subscriptions or a required home server.
-
-## Leave a useful handoff
-
-When a result, decision or next step changes, refresh the affected [context notes](context/README.md) in the same change. Link the source, distinguish proposals from verified results and replace stale status. Keep private conversations out of the repository. Skip routine session logs.
 
 ## Show the result
 
