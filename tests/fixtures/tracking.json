@@ -1,0 +1,20 @@
+{
+  "source_id": "synthetic",
+  "sequence_id": "two-lanes",
+  "frames": [
+    {"index": 0, "timestamp_ms": 0, "detections": [{"label": "object", "bbox": [12, 50, 120, 120]}, {"label": "object", "bbox": [510, 190, 618, 260]}]},
+    {"index": 1, "timestamp_ms": 500, "detections": [{"label": "object", "bbox": [454, 190, 562, 260]}, {"label": "object", "bbox": [68, 50, 176, 120]}]},
+    {"index": 2, "timestamp_ms": 1000, "detections": [{"label": "object", "bbox": [124, 50, 232, 120]}, {"label": "object", "bbox": [398, 190, 506, 260]}]},
+    {"index": 3, "timestamp_ms": 1500, "detections": [{"label": "object", "bbox": [342, 190, 450, 260]}, {"label": "object", "bbox": [180, 50, 288, 120]}]},
+    {"index": 4, "timestamp_ms": 2000, "detections": [{"label": "object", "bbox": [236, 50, 344, 120]}, {"label": "object", "bbox": [286, 190, 394, 260]}]},
+    {"index": 5, "timestamp_ms": 2500, "detections": [{"label": "object", "bbox": [230, 190, 338, 260]}, {"label": "object", "bbox": [292, 50, 400, 120]}]},
+    {"index": 6, "timestamp_ms": 3000, "detections": [{"label": "object", "bbox": [348, 50, 456, 120]}, {"label": "object", "bbox": [174, 190, 282, 260]}]},
+    {"index": 7, "timestamp_ms": 3500, "detections": [{"label": "object", "bbox": [174, 190, 282, 260]}, {"label": "object", "bbox": [404, 50, 512, 120]}]},
+    {"index": 8, "timestamp_ms": 4000, "detections": [{"label": "object", "bbox": [460, 50, 568, 120]}, {"label": "object", "bbox": [174, 190, 282, 260]}]},
+    {"index": 9, "timestamp_ms": 4500, "detections": [{"label": "object", "bbox": [174, 190, 282, 260]}, {"label": "object", "bbox": [516, 50, 624, 120]}]},
+    {"index": 10, "timestamp_ms": 5000, "detections": [{"label": "object", "bbox": [174, 190, 282, 260]}]},
+    {"index": 11, "timestamp_ms": 5500, "detections": null},
+    {"index": 12, "timestamp_ms": 6000, "detections": []},
+    {"index": 13, "timestamp_ms": 6500, "detections": []}
+  ]
+}

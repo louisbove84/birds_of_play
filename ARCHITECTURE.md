@@ -2,7 +2,7 @@
 
 Follow each object across frames, keep the evidence behind its path and use reviewed examples to improve the models. The [plan](PLAN.md) describes the goals. This guide shows how data moves between components.
 
-**Status** — The [motion replay](README.md#try-the-activity-example) works today. The tracker and learning pipeline below are proposed.
+**Status** — The [offline tracker](README.md#try-offline-tracking) and [motion replay](README.md#try-the-activity-example) work on synthetic inputs. Video inference, recognition and learning are proposed.
 
 ## Overview
 
@@ -39,7 +39,7 @@ flowchart TD
 
 Follow the solid arrows to track an object. Re-identification (Re-ID) checks whether it has appeared before. The dotted arrows show two independent uses of tracks. Approved models from part 5 feed back into detection and recognition.
 
-**Build [part 4](#first-offline-tracking-test) first.** Synthetic boxes stand in for parts 1–3 so we can test tracking on its own.
+**Start at [part 4](#first-offline-tracking-test).** Synthetic boxes stand in for parts 1–3 so we can test tracking on its own.
 
 <a name="1-image-capture"></a>
 
@@ -122,7 +122,7 @@ Check [detector class coverage](https://huggingface.co/PekingU/rtdetr_r18vd/blob
 
 ### First offline tracking test
 
-Feed the tracker [synthetic boxes](DATA.md#offline-tracking-observations) for two objects. One stops while the other leaves. Expect two paths, with the stationary object keeping its ID. A missing frame leaves a gap.
+The [current replay](DATA.md#offline-tracking-observations) accepts only unique, same-class overlaps. It uses synthetic boxes for two objects. One stops while the other leaves. Expect two paths, with the stationary object keeping its ID. A missing frame leaves a gap.
 
 Interrupt the run while both tracks are active. Resume and check for the same paths, IDs and observation counts as an uninterrupted run. Repeat with another accepted class label and the same geometry and timing. The paths should be unchanged.
 
@@ -131,7 +131,7 @@ Interrupt the run while both tracks are active. Resume and check for the same pa
 
 ### Following a path
 
-Predict each active track’s next position. Match each box to at most one track and each track to at most one box per frame. Use location, overlap, class compatibility and elapsed time when available.
+**Proposed extension.** Predict each active track’s next position. Match each box to at most one track and each track to at most one box per frame. Use location, overlap, class compatibility and elapsed time when available.
 
 ```mermaid
 flowchart TD
