@@ -1,225 +1,87 @@
-# Computer vision platform architecture
+# Tracking architecture
 
-Build one tracking pipeline for recorded video and image sequences. Applications supply the detector, target classes, region of interest and applicable privacy rules. The tracker associates observations in frame order. It uses timestamps when available.
+Follow each object across frames, keep the evidence behind its path and use reviewed examples to improve the models. The [plan](PLAN.md) describes the goals. This guide shows how data moves between components.
 
-**First milestone.** Follow multiple subjects in one saved sequence and reproduce the same tracks after an interruption. Cross-session recognition and behavior analysis build on those results. Deployment scenarios, notification policies and user interfaces come later.
-
-**Implemented today.** The [desktop replay](DATA.md#optional-desktop-replay) tests motion timing only. The tracking pipeline below is proposed.
-
-## From a frame to a training example
-
-Suppose two objects cross paths and the tracker swaps their IDs. Starting from either track, a reviewer should be able to open the original frames, inspect the detections and find the first incorrect assignment.
-
-| Stage | Evidence to retain | What it lets us check |
-| --- | --- | --- |
-| [Detection](#user-content-open-part-3) | Source frame, box coordinates, class, confidence and detector revision | Did the detector miss an object or put the box in the wrong place? |
-| [Tracking](#user-content-open-part-4) | Ordered observations, track IDs, gaps and association decisions | Did the tracker assign a correct box to the wrong path? |
-| [Feature extraction](#user-content-re-identification) | Selected crops, encoder revision and references to whole-object and local features | Did the comparison use a clear view of the intended object? |
-| [Re-identification](#user-content-re-identification) | Candidate matches, scores and versioned profile links | Did the swap add observations to the wrong profile? |
-| [Review and learning](#user-content-open-part-5) | Original predictions, reviewer corrections and dataset revisions | Can we reproduce the failure and measure whether a new model fixes it? |
-
-For example, a reviewer might find that both boxes in frame 42 were correct, but the tracker assigned them to the wrong paths. Preserve the original prediction, record the corrected assignment and recheck any profile links based on those tracks. The boxes are still useful for detection. The mistaken pairing should stay out of recognition training.
-
-Follow the [data guide](DATA.md#teacher-predictions) from a training example back to its source frame, crop and review revision. Keep related observations together when [splitting training and evaluation data](DATA.md#how-to-split-and-protect-the-data). A corrected track can supply training examples or serve as a held-out regression case.
-
-**What counts as a part?** The initial encoder experiment compares local patches within an object crop. A patch can capture a distinctive marking without identifying a named part. Explicit part detection or segmentation would be a separate experiment.
-
-## First offline tracking test
-
-Feed the tracker [synthetic observations](DATA.md#offline-tracking-observations) directly. Two subjects enter together. One stops while the other leaves. A missing frame interrupts the view before clear frames show the region is empty.
-
-- **Tracking** — expect two paths. The stationary subject keeps its track ID while visible.
-- **Recovery** — interrupt the run while both tracks are active. Resume with the same sequence and configuration. Expect identical track IDs, paths and observation counts.
-- **Portability** — repeat with a different accepted class label and identical geometry and timing. Expect the same paths.
-- **Optional occupancy** — with a region configured, expect one visit. A missing frame cannot establish departure.
-
-This isolates tracking logic. Evaluate detector accuracy and cross-session recognition separately with appropriately authorized recordings.
+**Status** — The [motion replay](README.md#try-the-activity-example) works today. The tracker and learning pipeline below are proposed.
 
 ## Overview
 
-Select a part to open it, or expand the full diagram. [Workload placement](#workload-placement) applies across all six parts.
-
-<!-- Use GitHub's rendered IDs to open collapsed sections. The matching names work in HTML previews. -->
-<table>
-  <tr>
-    <td colspan="2" align="center">
-      <a href="#user-content-open-part-1"><strong>1. Video input</strong><br>Clip, stream or image sequence</a>
-    </td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center">
-      <a href="#user-content-open-part-2">↓ <strong>2. Frame handling</strong><br>Buffer frames · save evidence</a>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <a href="#user-content-open-part-3">↓ <strong>3. Object detection</strong><br>Boxes, classes and scores</a>
-    </td>
-    <td rowspan="2" align="center">
-      <a href="#user-content-open-part-5">↓ <strong>5. Review and learning</strong><br>Review → train → test</a><br><br>
-      <a href="#user-content-open-part-3">↩ Detector</a> · <a href="#user-content-open-part-4">↩ Re-ID</a>
-    </td>
-  </tr>
-  <tr>
-    <td align="center">
-      <a href="#user-content-open-part-4">↓ <strong>4. Tracking and Re-ID</strong><br>Paths, visits and returns</a>
-    </td>
-  </tr>
-  <tr>
-    <td colspan="2" align="center">
-      <a href="#user-content-open-part-6"><strong>6. Behavior analysis</strong><br>Patterns and deviations</a>
-    </td>
-  </tr>
-</table>
-
-<details>
-<summary><strong>Full architecture diagram</strong> · See the components and feedback loop</summary>
-
-<a id="full-diagram" name="user-content-full-diagram" href="#overview">↑ Back to overview</a>
-
-Read **left to right**. Solid arrows follow a frame into a track. Dotted arrows show optional analysis, review and approved model updates.
+<a id="full-diagram" name="user-content-full-diagram"></a>
 
 ```mermaid
-flowchart LR
+flowchart TD
     subgraph input["1. Video input"]
-        direction TB
-        S["Video source"] --> F["Ordered frames"]
+        I["Read → Order"]
     end
     subgraph frames["2. Frame handling"]
-        direction TB
-        B["Frame buffer"] --> P["Prepare frame"]
-        B -.-> L["Local evidence"]
+        F["Prepare → Link"]
     end
     subgraph detection["3. Object detection"]
-        direction TB
-        D["Detector"] --> X["Scored boxes"]
-        X --> C["Select targets"]
+        D["Locate → Select"]
     end
     subgraph tracking["4. Tracking and Re-ID"]
-        direction TB
-        T["Match boxes"] --> H["Track paths"]
-        H -.-> E["Appearance encoder"]
-        E -.-> G["Global search"]
-        G -.-> J["Patch reranking"]
-        O["Region state"] -.-> V["Count visits"]
+        T["Track → Encode → Match"]
     end
     subgraph review["5. Review and learning"]
-        direction TB
-        R["Review examples"] --> N["Train candidate"]
-        N --> A["Compare models"]
-        A -->|Checks pass| Y["Owner approval"]
+        R["Review → Train<br/>Evaluate → Release"]
     end
     subgraph behavior["6. Behavior analysis"]
-        B1["Learn patterns"] --> B2["Flag deviations"]
-        B3["Evaluate user rules"] --> F1["Record and explain"]
-        B2 --> F1
+        B["Summarize → Compare"]
     end
-    tracking -.-> behavior
-    behavior -.-> review
     input --> frames
     frames --> detection
     detection --> tracking
     tracking -.-> review
-    frames -.->|Evidence| review
-    review -.->|Detector| detection
-    review -.->|Encoder| tracking
-    review ~~~ gap[" "] ~~~ margin[" "]
-    style gap fill:none,stroke:none
-    style margin fill:none,stroke:none
+    tracking -.-> behavior
 ```
 
-**Reading the diagram.** The first replay starts at part 4 with saved boxes. Parts 1–3 can later supply the same observations from images. A track can exist without a visit, a profile or a verified identity.
+[Open the diagram as an image](docs/tracking-architecture.png)
 
-[1. Video input](#user-content-open-part-1) · [2. Frame handling](#user-content-open-part-2) · [3. Object detection](#user-content-open-part-3) · [4. Tracking and Re-ID](#user-content-open-part-4) · [5. Review and learning](#user-content-open-part-5) · [6. Behavior analysis](#user-content-open-part-6)
+Follow the solid arrows to track an object. Re-identification (Re-ID) checks whether it has appeared before. The dotted arrows show two independent uses of tracks. Approved models from part 5 feed back into detection and recognition.
 
-[↑ Back to overview](#overview)
-
-</details>
-
-## Workload placement
-
-The platform is local-first. A single device can run the stages it supports. Additional computers can take on work as resources become available. The six parts describe responsibilities and can share a machine.
-
-| Workload | Placement and fallback |
-| --- | --- |
-| Capture and durable storage | The source device saves observations locally even if every other worker disconnects. Reserve memory and storage bandwidth for capture. |
-| Detection and tracking | Prefer a capable local worker. Keep sequence order and tracker state together. After interruption, resume from a consistent checkpoint or replay the sequence from its start. |
-| Re-identification and behavior analysis | Process saved observations on an eligible worker with the required model, gallery and interpretation revisions. Defer work when resources are scarce. |
-| Historical reassessment, training and evaluation | Schedule these jobs where memory and compute allow. Preserve the same evaluation inputs and approval rules across environments. |
-
-**Choose eligible workers first.** Check data permissions, model compatibility and input availability before comparing free memory, accelerator capacity, queue delay and transfer cost. Prefer local processing. Cloud resources are optional and require explicit authorization for the data involved. Spare capacity never authorizes an upload.
-
-**Recover interrupted work.** For example, a worker may finish analyzing a burst and disconnect before acknowledging completion. Retry the same job using the same input IDs, stage and configuration revisions. Accept one complete result for that job and exclude stale results from the active interpretation. A retry must not duplicate tracks or findings.
-
-The indoor prototype can start with local capture and deferred analysis. No scheduler, remote worker or permanent server is required to save a burst.
-
-### Processing priorities
-
-Build offline replay first. Process a saved sequence, interrupt it, then resume with the same inputs and versions. Compare the resulting tracks and visit boundaries with an uninterrupted run.
-
-Introduce time-sensitive processing incrementally. The proposed ordering below protects capture first and lets background jobs yield to live work. No latency targets have been set.
-
-| Priority when resources compete | Example workload |
-| --- | --- |
-| Real-time | Maintain a live track while frames arrive. |
-| Near real-time | Update a visit summary after departure. |
-| Batch | Analyze saved sequences and summarize activity. |
-| Retrospective | Revisit older observations with a newly approved model. |
+**Build [part 4](#first-offline-tracking-test) first.** Synthetic boxes stand in for parts 1–3 so we can test tracking on its own.
 
 <a name="1-image-capture"></a>
 
+<a id="open-part-1" name="user-content-open-part-1"></a>
+
 ## 1. Video input
 
+- **Read** a recording, image sequence or live stream. Give each source and sequence an ID.
+- **Order** frames within the sequence. Keep each frame’s index and timestamp when available.
+
 <details>
-<summary>How do clips, streams and image sequences enter the same pipeline?</summary>
+<summary>How do gaps and restarts affect frame order?</summary>
 
-<a id="open-part-1" name="user-content-open-part-1" href="#overview">↑ Back to overview</a>
+| Source | Ordering rule |
+| --- | --- |
+| Video file | Decode in presentation order. Resume a checkpoint with the original indices. A seek to unrelated footage starts a new sequence. |
+| Image sequence | Preserve capture order. Without timestamps, leave speed and elapsed time unknown. |
+| Live stream | Record dropped frames. If a reconnect or clock reset breaks continuity, start a new sequence. |
 
-**Use one frame format.** Each source supplies an image, source ID, sequence ID, frame index and capture or presentation time when available. Keep observations in playback order and isolate sources from each other.
-
-| Source | How to read it | What to watch for |
-| --- | --- | --- |
-| Recorded video | Decode by presentation time. | A seek breaks continuity. Resuming a checkpoint preserves the original sequence and frame indices. |
-| Live stream | Use source timestamps and record gaps. | A reconnect or clock reset can break continuity. |
-| Image sequence | Preserve capture order and any measured times. | With order alone, leave elapsed time and speed unknown. |
-
-**Configure the scene** by choosing the target classes, any region of interest and whether to compare separate tracks. A single frame may contain several classes. Use the full frame when no region is configured.
-
-**A subject can stop.** Keep sampling when movement pauses. Measure missed appearances before enabling motion filtering.
-
-[↑ Back to overview](#overview)
+Keep sources separate. Continue sampling when movement stops so stationary objects stay visible.
 
 </details>
 
 <a name="2-local-storage"></a>
 
+<a id="open-part-2" name="user-content-open-part-2"></a>
+
 ## 2. Frame handling
 
-<details>
-<summary>What passes to the detector, and what stays available for review?</summary>
-
-<a id="open-part-2" name="user-content-open-part-2" href="#overview">↑ Back to overview</a>
-
-1. **Buffer frames.** Read a file at the processing rate. For live video, bound the queue and log dropped frames so delay stays visible.
-2. **Prepare the image.** Resize or pad for the detector. Keep the transform so boxes map back to the original frame.
-3. **Keep evidence locally.** Reference the source clip and frame when possible. For a live source, save selected frames or clips if recording is enabled. Tracking can run without saving every frame.
-4. **Separate results from originals.** Link boxes, tracks, crops, model versions and review decisions to their source frames. A correction can then be replayed without rewriting the recording.
-
-**Recovery** — Publish a recording only after its files are closed. Validate references on restart and isolate incomplete writes. If storage fills, warn and stop saving by default. Optional rotation skips active writes, pinned evidence and pending exports.
-
-**Diagnostics** — Report source gaps, processing delay, failed reads, dropped frames and failed writes separately. Keep raw images, embeddings and credentials out of logs.
+- **Prepare** each image for the detector. Save the resize and padding settings so boxes map back to the original frame.
+- **Link** every result to its source frame. Keep the original recording separate from crops, predictions and corrections.
 
 <details>
-<summary>How the first camera connects</summary>
+<summary>What do we keep if processing falls behind or storage fills?</summary>
 
-- A timer starts a burst. Save the JPEGs and publish one [event.json](DATA.md#proposed-on-device-record) last on microSD. Capture continues offline.
-- Treat the saved images as an ordered sequence. A burst identifies one recording. Gaps leave the scene unobserved.
-- Use [tracking identifiers](DATA.md#tracking-identifiers) for derived observations. Keep the original capture record unchanged.
-- Measure time to first frame, memory use, bytes per burst and missed appearances in the [capture trial](https://github.com/louisbove84/birds_of_play/issues/7). Keep capture ahead of live preview.
+Read files at the processing rate. Bound the live queue and report dropped frames, failed reads, delay and failed writes separately. Keep images, embeddings and credentials out of diagnostic logs.
 
-</details>
+Reference retained clips by frame. For live input, save selected footage only when recording is enabled. Later review depends on which originals remain available.
 
-[↑ Back to overview](#overview)
+Close files before publishing a recording. On restart, validate the references and isolate incomplete writes. When full, warn and stop saving by default. Optional rotation protects active writes, pinned evidence and pending exports.
+
+**Camera example.** Save each timer burst offline as JPEGs on microSD, then publish [event.json](DATA.md#proposed-on-device-record) last. A burst is one recording. Gaps between bursts are unobserved. The [window trial](https://github.com/louisbove84/birds_of_play/issues/7) measures capture delay, free memory, storage and missed appearances.
 
 </details>
 
@@ -227,75 +89,49 @@ Introduce time-sensitive processing incrementally. The proposed ordering below p
 <a name="3-bird-detection"></a>
 <a name="3-animal-detection"></a>
 
+<a id="open-part-3" name="user-content-open-part-3"></a>
+
 ## 3. Object detection
 
+- **Locate** each visible object with a bounding box. Record its class, confidence score and detector version.
+- **Select** boxes using the configured classes and confidence thresholds. Pass their original coordinates and frame IDs to part 4.
+
 <details>
-<summary>What is visible in this frame, and where?</summary>
+<summary>What does the tracker receive when nothing is detected?</summary>
 
-<a id="open-part-3" name="user-content-open-part-3" href="#overview">↑ Back to overview</a>
+| Frame | Observation |
+| --- | --- |
+| Two objects of the same class | Two separate boxes, even if one object is stationary. |
+| Clear view with no selected objects | A valid empty result. |
+| Dropped frame, blocked view or failed detection run | An observation gap. Presence is unknown. |
 
-**Use a detector appropriate to the application.** Return each box in source coordinates with its class, score and detector version. Multiple subjects can share a class.
-
-| Input | Detector output | What the tracker receives |
-| --- | --- | --- |
-| Two moving subjects | One box per subject | Two separate observations |
-| A stationary third subject | One additional box | A third observation, even while stopped |
-| A momentary camera failure | No usable frame | A gap in evidence |
-
-- **For tracking**, pass accepted boxes and frame IDs. Allow `unknown` when a detector supports localization without a class.
-- **For occupancy**, apply the region rule. Only a clear view and successful inference can establish vacancy.
-- **For review**, sample weak detections and empty frames. Check [class coverage](https://huggingface.co/PekingU/rtdetr_r18vd/blob/main/config.json) on the target footage.
-
-[↑ Back to overview](#overview)
+Check [detector class coverage](https://huggingface.co/PekingU/rtdetr_r18vd/blob/main/config.json) on representative footage. If the detector can locate an object without classifying it, allow an unknown class. Retain weak and empty examples for review. Apply any region rule separately when counting visits.
 
 </details>
 
 <a name="4-visit-tracking"></a>
 <a name="4-tracking-and-identity"></a>
 
+<a id="open-part-4" name="user-content-open-part-4"></a>
+
 ## 4. Tracking and Re-ID
 
+- **Track** an object by linking its boxes across frames. Log its path, gaps and first and last sightings under a track ID.
+- **Encode** clear views of the object as numerical features. Describe the whole image crop first, then compare smaller regions when useful.
+- **Match** the new track to a profile, a collection of tracks that likely show the same object. Leave uncertain matches open for review.
+
+### First offline tracking test
+
+Feed the tracker [synthetic boxes](DATA.md#offline-tracking-observations) for two objects. One stops while the other leaves. Expect two paths, with the stationary object keeping its ID. A missing frame leaves a gap.
+
+Interrupt the run while both tracks are active. Resume and check for the same paths, IDs and observation counts as an uninterrupted run. Repeat with another accepted class label and the same geometry and timing. The paths should be unchanged.
+
 <details>
-<summary>How do we follow a subject, count visits and recognize a return?</summary>
-
-<a id="open-part-4" name="user-content-open-part-4" href="#overview">↑ Back to overview</a>
-
-<a name="user-content-visit-track-and-bird-ids"></a>
-<a name="user-content-visit-track-and-animal-ids"></a>
-<a name="user-content-visit-track-and-subject-ids"></a>
-
-### Visit, track and subject IDs
-
-| Question | Identifier | When it changes |
-| --- | --- | --- |
-| Where did this subject go? | `track_id` | Start a new path when continuity is lost. |
-| When was the region occupied? | `visit_id` | Open a new visit after confirmed vacancy and a fresh arrival. |
-| Which tracks likely belong together? | `profile_id` | Create or update a profile automatically. Leave ambiguous tracks unassigned. |
-| Is the link independently verified? | `subject_id` | Record only verified links. An external identifier is optional. |
-
-Tracking works on its own. Region visits and Re-ID are optional and independent.
-
-### Example with tracking enabled
-
-Three subjects enter a region. Two leave while the third stays still. After the region clears, a subject appears again. An independent label confirms that the third subject returned.
-
-```mermaid
-flowchart TD
-    V1["Visit V1"] --> P["Track T1"]
-    V1 --> D["Track T2"]
-    V1 --> C["Track T3"]
-    V2["Visit V2"] --> R["Track T4"]
-    C --> K["Subject S7"]
-    R -->|Verified return| K
-```
-
-**Result** — Two visits, four tracks and one verified return. T1 and T2 can each start a profile. Without the independent label, T4 could still join T3’s profile as an inferred return.
-
-[↑ Back to overview](#overview)
+<summary>Track · How do we follow an object through a crossing?</summary>
 
 ### Following a path
 
-Predict where each active track may appear next. Compare nearby boxes by position, overlap, elapsed time and class compatibility. Within a frame, match boxes to tracks one to one.
+Predict each active track’s next position. Match each box to at most one track and each track to at most one box per frame. Use location, overlap, class compatibility and elapsed time when available.
 
 ```mermaid
 flowchart TD
@@ -311,15 +147,50 @@ flowchart TD
     W -->|No| E["End old track"]
 ```
 
-- **Brief obstruction** — Hold the last observation for a limited gap. Keep predicted positions separate from measured sightings. If a crossing remains ambiguous, split the paths and flag the break.
-- **Moving or stopped** — Estimate displacement over timed observations. To show only moving subjects, filter the tracks after association. Compensate for camera motion or leave movement uncertain. Report image speed in pixels per second unless the scene is calibrated.
-- **Scene change** — End active tracks at a hard cut or source reset. Re-identification can later associate separate tracks with the same profile.
+Keep predicted positions separate from actual sightings. Allow a brief gap for occlusion. If a crossing stays ambiguous, end the old paths and flag the break. End tracks at hard cuts. For speed estimates, compensate for camera movement and use pixels per second unless the scene is calibrated.
+
+</details>
+
+<details>
+<summary>Track · How do tracks, visits and identities differ?</summary>
+
+<a name="user-content-visit-track-and-bird-ids"></a>
+<a name="user-content-visit-track-and-animal-ids"></a>
+<a name="user-content-visit-track-and-subject-ids"></a>
+
+### Visit, track and subject IDs
+
+| [Identifier](DATA.md#tracking-identifiers) | What it describes |
+| --- | --- |
+| `track_id` | One continuous path in a sequence. |
+| `visit_id` | One period of occupancy in a region, possibly involving several objects. |
+| `profile_id` | Tracks the system believes belong to the same individual. |
+| `subject_id` | An identity supported by independent evidence. |
+
+### Example with tracking enabled
+
+Three objects enter together. After the region clears, the third returns. An independent label links T3 and T4 to the same subject. The two visits stay separate.
+
+```mermaid
+flowchart TD
+    V1["Visit V1"] --> P["Track T1"]
+    V1 --> D["Track T2"]
+    V1 --> C["Track T3"]
+    V2["Visit V2"] --> R["Track T4"]
+    C --> K["Subject S7"]
+    R -->|Verified return| K
+```
+
+</details>
+
+<details>
+<summary>Optional occupancy · When does a visit end?</summary>
 
 <a name="user-content-occupancy-tracker"></a>
 
 ### Occupancy tracker
 
-**Optional, per region.** Count one visit while any selected subject remains inside. Choose a consistent rule for whether a box is inside, such as its bottom center falling inside a polygon.
+Choose a region and a rule for inclusion, such as the bottom center of a box falling inside a polygon. One visit stays open while any selected object remains there. The first offline test should produce one visit if counting is enabled.
 
 ```mermaid
 flowchart TD
@@ -333,36 +204,41 @@ flowchart TD
     Q -->|No| W["Wait for more evidence"]
 ```
 
-- **Present** — At least one accepted target in the region. A second arrival or a stopped subject keeps the same visit open.
-- **Empty** — A clear view, successful inference and no target above the rejection threshold. Set this threshold below the acceptance threshold. Require consecutive clear observations for the configured duration.
-- **Unclear** — A borderline score without an accepted target, blocked view, dropped frame or failed inference breaks the run of empty observations. A clip ending mid-visit leaves the departure time unknown.
+- **Present** — At least one target meets the acceptance threshold.
+- **Empty** — A clear frame was processed successfully and no target exceeds the lower rejection threshold. Close only after sustained clear evidence.
+- **Unclear** — A borderline result without an accepted target, a gap or a blocked view resets the empty timer. If the clip ends, departure time remains unknown.
 
-Tune the thresholds and duration on labeled video. Sparse images can miss a brief exit. Keep a visit’s timing separate from the first and last sightings of each track.
+Tune thresholds and duration on labeled footage. Sparse sampling can miss a brief exit.
 
-[↑ Back to overview](#overview)
+</details>
+
+<details>
+<summary>Encode · How do whole objects and local parts become comparable?</summary>
 
 <a name="user-content-re-identification"></a>
 
 ### Re-identification
 
-**Start with an empty gallery.** The platform discovers subjects without prior enrollment. A clear first track starts a profile. On later visits the platform can associate new tracks with that profile and update its history without human approval. Keep inferred links reversible and separate from verified training evidence.
-
-**Optional real-world identity.** An integration can attach a verified external record to a profile. When the integration is unavailable, discovery and tracking continue. Appearance alone cannot establish a real-world identity.
+Select sharp crops from a reliable track. Each crop is the part of the frame inside an object’s box. A visual encoder turns the crop into a vector of numbers describing its appearance. Mask the background when reliable.
 
 #### Interchangeable visual encoders
 
-**DINOv3 Small (ViT-S/16)** is the preferred experimental candidate. **DINOv2 Small (ViT-S/14)** is the comparison baseline. Neither has been evaluated on this project. The first offline tracking test needs neither model.
+**DINOv3 Small** (ViT-S/16) is the preferred candidate. **DINOv2 Small** (ViT-S/14) is the comparison baseline. Neither has been evaluated here.
 
-The tracker supplies selected crops and their IDs. Each encoder adapter handles its own preprocessing and returns a normalized global vector per crop. If available, it also returns spatial patch vectors with their grid dimensions and locations in the crop. The matcher can use global vectors alone.
+Each encoder adapter applies its own preprocessing and returns a normalized whole-crop vector. It can also return a grid of local vectors with positions. A patch can capture a distinctive marking without identifying a named body part. Explicit part segmentation would be a separate experiment.
 
-**Keep galleries separate.** Version each feature set by checkpoint revision, preprocessing and feature extraction settings. Compare a query only with references produced by the same configuration, even when vector lengths match. Rebuild references from the original crops before switching encoders. If compatible references are unavailable, defer the match and preserve the track.
+**Keep reference galleries separate.** A gallery holds the example features used to recognize returning objects. Use the same encoder checkpoint, preprocessing and extraction settings for queries and references. Rebuild the gallery from retained crops when those change. If compatible references are unavailable, defer matching and keep the track.
+
+</details>
+
+<details>
+<summary>Match · When do we reuse a profile or start a new one?</summary>
 
 #### Matching a track
 
-1. **Encode once per crop.** Choose sharp, tight crops from a clean track. Mask the background when reliable. Use the selected frozen encoder for both query and reference crops.
-2. **Shortlist individuals.** Rank profiles in the active gallery by cosine similarity of global vectors across views. Start with up to five distinct IDs. New references require no retraining.
-3. **Test patch matching.** Compare visible foreground patches across similar views. Try reranking the shortlist with patch pairs that are each other’s closest match by cosine similarity. No part labels are needed. With too few reliable pairs, keep the global ranking.
-4. **Update the profile.** Link a clear match automatically. If a coherent track has usable evidence but no clear match, start a separate profile even if it might be a duplicate. Leave unreliable or conflicting observations unassigned. Reserve [independent evidence](DATA.md#identity-evidence) for verification.
+1. **Search the gallery.** Rank profiles by cosine similarity between whole-crop vectors from several views. Try up to five distinct candidates.
+2. **Optionally compare patches.** Match foreground patches from similar views that select each other as nearest neighbors. Keep the original ranking if too few pairs agree.
+3. **Decide.** Require a strong score and a clear lead over alternatives. Tune both limits on validation footage. Similarity scores are not probabilities.
 
 ```mermaid
 flowchart LR
@@ -378,34 +254,42 @@ flowchart LR
     N -->|No| U["Unassigned"]
 ```
 
-**Leave identity unknown** when views conflict or two visible subjects match one ID. Never merge visits. Tune score and margin cutoffs per mode on validation clips. Similarities are not probabilities.
+Start with an empty gallery. A reliable first track can create a profile without enrollment. Prefer a duplicate profile to a false merge. Conflicting views or simultaneous claims on one ID go to review. Only [independent evidence](DATA.md#identity-evidence) verifies an identity.
 
-**Prefer duplicate profiles over false merges.** Measure false merges and splits separately against independently labeled tracks. A profile count can overstate the number of individuals.
+An optional integration can link an independently verified external record. Appearance alone cannot establish a real-world identity.
 
-**Reconcile without losing evidence.** Suppose two visits produce profiles P7 and P9. If later evidence supports grouping them, record a reversible link and rebuild the combined behavior summary from the original tracks. If the link is withdrawn, rebuild the separate histories. Preserve both profile IDs, source observations and visits throughout. Never count a source track twice.
-
-#### Reassessing historical matches
-
-As new observations, review decisions or approved models become available, revisit affected tracks. Each pass builds a new [interpretation revision](DATA.md#interpretation-revisions) from preserved evidence.
-
-1. **Reassess.** Automatically reconcile high-confidence matches. Send ambiguous matches to review with the competing profiles and supporting observations. Keep those profiles separate while review is pending. Flag conflicts with verified evidence for review.
-2. **Publish.** Recompute affected behavior summaries and check that each track contributes at most once. Publish the links and summaries together. If processing stops halfway, readers continue to see the last complete revision.
-3. **Roll back.** Restore a previous complete interpretation without deleting newer observations, review decisions or revisions. Show the restored revision’s observation cutoff so later evidence is visibly pending reassessment. Restoring an interpretation does not change the deployed model.
-
-**People** — Default to session-local tracks. For a cross-session experiment, use consented footage and pseudonymous test IDs. Keep bystanders out of the gallery and training exports.
-
-[↑ Back to overview](#overview)
+**People** — Default to session-local tracking. Use consented footage and pseudonymous IDs for cross-session experiments. Exclude bystanders from galleries and training exports.
 
 </details>
 
+<details>
+<summary>History · How can a mistaken match be reversed?</summary>
+
+#### Reassessing historical matches
+
+New observations, corrections or approved models can trigger another pass over prior tracks. Automatically reconcile strong matches. Flag conflicts with verified evidence and keep ambiguous profiles separate for review.
+
+For example, linking P7 and P9 combines their histories without deleting either ID. Recompute summaries from the original tracks, counting each once. Publish links and summaries together as a new [interpretation revision](DATA.md#interpretation-revisions).
+
+If processing fails, keep the last complete revision. Rollback restores the earlier links, summaries and observation cutoff. Newer evidence remains available. The deployed model stays unchanged.
+
+</details>
+
+<a id="open-part-5" name="user-content-open-part-5"></a>
+
 ## 5. Review and learning
 
+- **Review** the original frames to correct missing boxes, broken paths and mistaken matches.
+- **Train** a candidate model with examples appropriate to its task. Keep predictions and verified labels separate.
+- **Evaluate** the candidate against a baseline on the same held-out recordings.
+- **Release** an approved detector to part 3 or an approved encoder to part 4. Keep the previous version available.
+
 <details>
-<summary>How do corrections improve the detector and the Re-ID encoder?</summary>
+<summary>Review · How does a mistake become a training example?</summary>
 
-<a id="open-part-5" name="user-content-open-part-5" href="#overview">↑ Back to overview</a>
+### From a frame to a training example
 
-**Review the clip.** Fix boxes, split tracks at ID switches and compare proposed returns with references. Sample confident results and predicted empties as well as uncertain cases.
+Suppose the tracker swaps IDs in frame 42. Check the original frame and boxes. If both boxes are correct, preserve them and correct the association. Withdraw the mistaken pairing from recognition training and recheck affected profiles.
 
 ```mermaid
 flowchart TD
@@ -418,15 +302,21 @@ flowchart TD
     I --> E["Encoder examples"]
 ```
 
-- **Detection** uses reviewed boxes and confirmed empty frames. An unknown identity still provides a useful box.
-- **Re-ID** uses verified same-subject and different-subject pairs. Include similar-looking alternatives of the same class. Keep inferred links out of verified training and evaluation sets.
-- **Corrections** preserve the original prediction and decision history. Withdraw invalid links and references, then rebuild affected examples.
+- **Detector** — Use reviewed boxes and confirmed empty frames. Sample confident predictions, misses and uncertain results.
+- **Encoder** — Use verified same-individual and different-individual pairs, including lookalikes. A continuous track alone cannot verify a return.
+
+Keep [source and revision references](DATA.md#teacher-predictions) so a reviewer can trace each example back to its crop and frame. Keep related observations in the same [dataset split](DATA.md#how-to-split-and-protect-the-data).
+
+</details>
+
+<details>
+<summary>Train · Which models and training methods should we compare?</summary>
 
 <a name="user-content-desktop-teachers-and-student-models"></a>
 
 ### Desktop teachers and student models
 
-These are candidate models for later experiments. The offline tracking test uses none of them. Test frozen models on saved clips before training smaller students. Compare results by class and viewpoint.
+Test these candidate models on saved clips first. A teacher supplies examples or scores to train a smaller student for constrained hardware.
 
 | Task | Desktop model | Weight file | Student output |
 | --- | --- | ---: | --- |
@@ -453,7 +343,7 @@ These are candidate models for later experiments. The offline tracking test uses
 
 ### When to try knowledge distillation
 
-Train one student at a time. Use the same architecture, training budget and evaluation clips for each comparison.
+If a smaller model is needed, hold student architecture, training budget and test clips fixed. Compare one change at a time.
 
 | Experiment | Training signal |
 | --- | --- |
@@ -461,26 +351,40 @@ Train one student at a time. Use the same architecture, training budget and eval
 | Pseudo-labeling | Baseline plus a separate, spot-checked pool of model suggestions |
 | Distillation | Baseline plus teacher scores on aligned boxes or similarities for the same crop pairs |
 
-Follow the [evaluation split](DATA.md#how-to-split-and-protect-the-data). Keep test subjects out of encoder training. Use separate visits for reference and query, with some subjects absent from the gallery.
+</details>
 
-[↑ Back to overview](#overview)
+<details>
+<summary>Evaluate · What would justify switching encoders?</summary>
+
+Compare whole-crop features first. Use the same reference images and query tracks from separate visits. Hold evaluation identities out of training. Include newcomers absent from the gallery.
+
+Tune each encoder on validation data to the same false-match limit for newcomers, then freeze the thresholds. Score once per track. Report correct returns, wrong links, missed returns and false matches, with counts by condition. Measure latency and peak memory on the same hardware.
+
+Prefer more correct returns within the agreed limits. Test patch matching separately with the encoder fixed.
+
+<a name="user-content-worked-example"></a>
+
+#### Worked example
+
+Suppose a test allows one false match among 20 newcomers. Score both modes on the same 20 known returns and 20 newcomers before human review.
+
+| Matching mode | Correct returns | Wrong ID | Missed returns | False matches on newcomers |
+| --- | ---: | ---: | ---: | ---: |
+| Global only | 15 | 1 | 4 | 1 |
+| Global + patches | 18 | 0 | 2 | 3 |
+
+**Keep global matching alone.** Patch matching finds three more returns but exceeds the false-match limit. These numbers are illustrative.
+
+</details>
+
+<details>
+<summary>Release · What happens if a model fails its checks?</summary>
 
 <a name="user-content-model-promotion"></a>
 
 ### Model promotion
 
-**Initially, the owner approves each model replacement.** The diagram below shows this initial process. Define [release criteria](DATA.md#model-release-record) before testing. Tune thresholds on validation footage. Compare versions on the same held-out clips and report sample counts by class, lighting and viewpoint.
-
-**Future option.** The owner may enable automatic deployment for a model only after the evaluation process has proved reliable. Record how evaluation recommendations compare with human reviews and observed regressions before enabling it. The evidence needed to establish reliability remains open. A candidate must show improvement against predefined criteria and pass all required checks. Incomplete evidence keeps the current model active.
-
-Reassessing observations with the active model can run automatically. It does not authorize installing another model.
-
-| Component | What to measure |
-| --- | --- |
-| Detector | Box precision and recall, missed subjects and false alarms |
-| Tracker | Broken paths and ID switches, especially during crossings |
-| Region counter | Missed, split or merged visits and timing errors |
-| Re-ID | Shortlist recall, correct and wrong links, missed returns and false matches on newcomers |
+Define [release criteria](DATA.md#model-release-record) before testing. Check detector precision and recall, tracking breaks and ID switches, visit errors and recognition accuracy separately.
 
 ```mermaid
 flowchart TD
@@ -496,22 +400,14 @@ flowchart TD
     M -->|New examples| N["Return to review"]
 ```
 
-1. **Compare encoders first.** Use global vectors alone with identical source crops, separate reference and query visits, and the same unseen subjects. Tune each encoder’s threshold on validation data against the same false-match limit for newcomers, then freeze it. On held-out tracks, compare correct returns, wrong links, missed returns and false matches on newcomers. Report counts, latency and peak memory on the same hardware. Require more correct returns within the agreed limits before promoting a candidate. Test patch reranking separately with the encoder fixed.
-2. **Activate between sequences.** Verify the approved package, thresholds and gallery before switching. Keep the previous version. Model rollback requires a fresh comparison and approval.
-3. **Monitor failures.** A failed detector leaves presence unclear. A failed encoder leaves identity unknown. Keep the original retention policy.
+- **Approve** — The owner initially reviews each replacement. Automatic deployment requires explicit opt-in after evaluation has proved reliable. Incomplete checks leave the current model active.
+- **Activate** — Switch between sequences. Verify the package, thresholds and matching gallery together. Keep the previous version. Model rollback requires a fresh comparison and approval.
+- **Monitor** — A failed detector leaves presence unclear. A failed encoder leaves identity unknown. Preserve retention settings.
 
-<a name="user-content-worked-example"></a>
+</details>
 
-#### Worked example
-
-Suppose a test allows one false match among 20 newcomers. Score both modes on the same 20 known returns and 20 newcomers before human review.
-
-| Matching mode | Correct returns | Wrong ID | Missed returns | False matches on newcomers |
-| --- | ---: | ---: | ---: | ---: |
-| Global only | 15 | 1 | 4 | 1 |
-| Global + patches | 18 | 0 | 2 | 3 |
-
-**Keep global matching alone.** Patch matching finds three more returns but exceeds the false-match limit. These numbers are illustrative.
+<details>
+<summary>Access · Who can use the data?</summary>
 
 ### Access and training export
 
@@ -519,18 +415,17 @@ Suppose a test allows one false match among 20 newcomers. Score both modes on th
 - **The owner** controls access, retention, identity decisions, model changes and exports. Disable automatic uploads.
 - **The development computer** can [pull approved examples and corrections](DATA.md#optional-training-export) when enabled. Verify each copy before advancing the sync position. Retry interrupted transfers without duplicating records. The connection is read-only. Training export grants no installation authority.
 
-[↑ Back to overview](#overview)
-
 </details>
+
+<a id="open-part-6" name="user-content-open-part-6"></a>
 
 ## 6. Behavior analysis
 
+- **Summarize** activity using paths, visits and recurring profiles. Report which observations support each finding.
+- **Compare** current activity with a learned routine or a user-defined rule. Record why a result stands out.
+
 <details>
-<summary>What changed, and which observations support that conclusion?</summary>
-
-<a id="open-part-6" name="user-content-open-part-6" href="#overview">↑ Back to overview</a>
-
-Both automatic discovery and user-defined monitoring use the same visits, tracks and profile links from a single [interpretation revision](DATA.md#interpretation-revisions). A user can define a rule before the system has learned a baseline.
+<summary>How do we distinguish unusual behavior from missing evidence?</summary>
 
 | Capability | Example finding |
 | --- | --- |
@@ -539,14 +434,36 @@ Both automatic discovery and user-defined monitoring use the same visits, tracks
 | Associations | P7 and P9 repeatedly appeared together in the same region. |
 | Anomalies | P7 stayed longer than usual for comparable visits. |
 
-**Automatic discovery.** Learn routines and co-occurrences from comparable observation periods. Show the baseline and supporting examples alongside a deviation. Co-occurrence alone cannot establish an interaction. Predicting future behavior is a later capability.
+A long stop can exceed a user’s limit yet be routine for that profile. Report the rule match and the learned deviation separately. Co-occurrence alone cannot establish an interaction.
 
-**User-defined monitoring.** A rule specifies what to observe, where and under what conditions. For example, flag a subject that remains in a region beyond a duration chosen by the user. A routine stop can satisfy that rule. A much shorter stop can still be unusual for that subject. Report the two findings separately.
+Compare periods with similar coverage. A camera outage leaves attendance unknown. Two snapshots cannot establish continuous presence between them.
 
-**Insufficient evidence.** A camera outage during a usual arrival window leaves attendance unknown. Likewise, two isolated snapshots cannot establish continuous presence between them. Show gaps in coverage and withhold conclusions that depend on the missing observations.
-
-**Reassessment.** Link each finding to its source observations and the rule or baseline used. When profiles change, recompute affected patterns and findings together. Preserve earlier results for comparison and rollback.
-
-[↑ Back to overview](#overview)
+Keep the [baseline or rule version](DATA.md#behavior-findings) and supporting tracks with each finding. Recompute affected summaries when profiles change. Prediction is a later capability.
 
 </details>
+
+## Workload placement
+
+Keep capture local. Run the six parts on one machine or distribute them according to available resources and data permissions.
+
+<details>
+<summary>Where does work run, and how do retries avoid duplicate tracks?</summary>
+
+Reserve memory and storage bandwidth for capture. Prefer local processing. Check permissions, inputs and model compatibility before comparing memory, compute, queue delay and transfer cost. Cloud processing requires explicit authorization for the data involved.
+
+Keep each sequence and its tracker state together. Resume from a consistent checkpoint or replay from the start. If a worker disconnects after writing a result, retry with the same input, stage and configuration IDs. Accept one complete result and exclude stale revisions.
+
+### Processing priorities
+
+Start with offline replay. As live sources become available, protect capture and let background tasks yield to live work.
+
+| Priority when resources compete | Example workload |
+| --- | --- |
+| Real-time | Maintain a live track while frames arrive. |
+| Near real-time | Update a visit summary after departure. |
+| Batch | Analyze saved sequences and summarize activity. |
+| Retrospective | Revisit older observations with a newly approved model. |
+
+</details>
+
+[Back to overview](#overview)
