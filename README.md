@@ -29,6 +29,8 @@ Expect two events, **1,000–3,200 ms** and **6,200–6,500 ms**. This synthetic
 
 ## Contributing
 
+Agents can [resume prior work](AGENTS.md#resume-work-with-optional-basic-memory) with optional local memory. The repository and linked issues are sufficient on their own.
+
 Read the [project instructions](AGENTS.md). The [indoor MVP tracker](https://github.com/louisbove84/birds_of_play/issues/6) links the work and test results.
 
 ### Hand off work to an agent
