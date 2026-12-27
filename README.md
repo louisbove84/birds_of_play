@@ -1,12 +1,41 @@
 # Birds of Play
 
-Birds of Play is a local-first computer vision project. The goal is to follow multiple subjects through a sequence of images. Changing the subject should require a different detector or configuration, while the tracking logic stays the same.
+Birds of Play is a local-first computer vision project. The [first end-to-end demo](#offline-tracking-milestone) will track two subjects in one recorded clip and show where their paths break. Only the detector and settings should need to change for a new subject class.
 
 **Working today** — the [Python example](#try-the-activity-example) groups synthetic motion hits into time intervals. It cannot infer how many subjects appeared or whether any returned.
 
 **Next milestone** — [track two subjects offline](ARCHITECTURE.md#first-offline-tracking-test) from saved observations, then interrupt and resume the run. The paths and track IDs should match an uninterrupted run. This test needs no camera, trained model or network connection.
 
-## Start here
+## Offline tracking milestone
+
+**One clip, one detector, one tracker.** Use saved frames from a short recording of two subjects of the same class. Pick a clip where one stops moving. Skip live capture and training.
+
+| Step | What to demonstrate |
+| --- | --- |
+| 1. Test the tracker | Replay synthetic boxes from [#12](https://github.com/louisbove84/birds_of_play/issues/12) ([PR #24](https://github.com/louisbove84/birds_of_play/pull/24)). Flag ambiguous crossings and verify that restarting preserves paths and IDs without duplicate sightings ([#17](https://github.com/louisbove84/birds_of_play/issues/17), [#18](https://github.com/louisbove84/birds_of_play/issues/18)). |
+| 2. Connect the frames | Keep the original frame order and coordinates. Trace any box back to its image. Distinguish a missing frame from a clear, empty one ([#19](https://github.com/louisbove84/birds_of_play/issues/19)). |
+| 3. Measure on real footage | Run the same tracker twice on the same frames, first with hand-labeled boxes and then with one detector’s boxes. Separate detection misses from tracking errors ([#20](https://github.com/louisbove84/birds_of_play/issues/20)). |
+
+### When to stop
+
+Stop after a reviewer can reproduce the run and inspect both outputs.
+
+- **One annotated clip** shows both paths and IDs, including the stationary subject. Mark breaks and uncertain matches. Share footage only with permission.
+- **One comparison table** reports missed and false detections, ID switches, broken tracks, runtime and peak memory. Record the commands, input, model version, settings and hardware alongside it.
+
+For a broken path, show the first failing frame. Record the cause as detection, tracking or unresolved. Review the baseline before tuning.
+
+### What waits
+
+After review, consider one follow-up at a time.
+
+1. **Returning subjects** ([#21](https://github.com/louisbove84/birds_of_play/issues/21), [#22](https://github.com/louisbove84/birds_of_play/issues/22)). Compare DINOv2 and DINOv3 on verified returns and unseen subjects at a fixed false-match limit.
+2. **Model updates** ([#15](https://github.com/louisbove84/birds_of_play/issues/15)). Use reviewed labels, compare against the baseline and demonstrate an owner-approved switch and rollback.
+3. **Edge deployment**. Measure latency, memory and energy on a device. The [camera trial](https://github.com/louisbove84/birds_of_play/issues/6) stays independent.
+
+**Scope rule.** If a task does not help produce or verify the clip and comparison, defer it. That includes behavior analysis, adaptive capture, resource scheduling, a product UI, custom hardware and new agent tooling.
+
+## Project references
 
 - [Project plan](PLAN.md) — what to build first and what can wait.
 - [Architecture](ARCHITECTURE.md#overview) — how observations become tracks, visits and profiles.
@@ -30,7 +59,9 @@ Expect two events, **1,000–3,200 ms** and **6,200–6,500 ms**. These are moti
 
 Agents can [resume prior work](AGENTS.md#resume-work-with-optional-basic-memory) with optional local memory. The repository and linked issues are sufficient on their own.
 
-Read the [project instructions](AGENTS.md). The [indoor MVP tracker](https://github.com/louisbove84/birds_of_play/issues/6) links the work and test results.
+Read the [project instructions](AGENTS.md). Follow [#11](https://github.com/louisbove84/birds_of_play/issues/11) for tracking and [#13](https://github.com/louisbove84/birds_of_play/issues/13) for recorded frames and detection.
+
+The owner selects the footage, approves dependencies and sets evaluation rules before measuring. Agents can implement and test one scoped issue at a time.
 
 ### Hand off work to an agent
 
