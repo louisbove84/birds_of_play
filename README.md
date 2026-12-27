@@ -2,18 +2,25 @@
 
 Birds of Play is a local-first computer vision project. The goal is to follow multiple subjects through a sequence of images. Changing the subject should require a different detector or configuration, while the tracking logic stays the same.
 
-**Working today** — the [Python example](#try-the-activity-example) groups synthetic motion hits into time intervals. It cannot infer how many subjects appeared or whether any returned.
+**First milestone** — Run a pretrained detector on a recorded clip. Review the boxes, predicted classes and confidence scores in an annotated video alongside a matching frame log. [Review detection errors](ARCHITECTURE.md#detection-review) before starting tracking.
 
-**Next milestone** — [track two subjects offline](ARCHITECTURE.md#first-offline-tracking-test) from saved observations, then interrupt and resume the run. The paths and track IDs should match an uninterrupted run. This test needs no camera, trained model or network connection.
+**Working today** — Only the separate [motion example](#try-the-activity-example) runs on the supplied timestamps. The video pipeline is still in design.
 
 ## Start here
 
 - [Project plan](PLAN.md) — what to build first and what can wait.
 - [Architecture](ARCHITECTURE.md#overview) — how observations become tracks, visits and profiles.
-- [Data guide](DATA.md#offline-tracking-observations) — inputs and expected results for the proposed replay.
+- [Data guide](DATA.md#detection-records) — how to trace a prediction back to its original frame.
 - [Indoor camera trial](PLAN.md#indoor-mvp) — a separate experiment for capture and storage.
 
 ## Try the activity example
+
+This legacy example is separate from the video pipeline. Its [CI workflow](.github/workflows/build-test.yml) still runs the required `replay` check.
+
+**Separate retirement plan** — Verify a replacement check on a PR and switch the required check before retiring the replay workflow. Remove the old script, test, fixture and related instructions together. Leave the archive untouched.
+
+<details>
+<summary>Run the existing motion timing check</summary>
 
 The existing desktop replay tests [optional motion grouping](DATA.md#worked-example) without a camera. It reads hit times and produces intervals. It does not take or save photos.
 
@@ -26,11 +33,15 @@ python3 -m unittest discover -s tests -v
 
 Expect two events, **1,000–3,200 ms** and **6,200–6,500 ms**. These are motion intervals. The input contains no images or subject locations.
 
+</details>
+
 ## Contributing
+
+Follow the [scope check](AGENTS.md#check-scope-on-every-task) for every change. Use [PLAN.md](PLAN.md) for sequence, [ARCHITECTURE.md](ARCHITECTURE.md) for responsibilities and [DATA.md](DATA.md) for evidence. Agree on any changes to those decisions before implementation.
 
 Agents can [resume prior work](AGENTS.md#resume-work-with-optional-basic-memory) with optional local memory. The repository and linked issues are sufficient on their own.
 
-Read the [project instructions](AGENTS.md). The [indoor MVP tracker](https://github.com/louisbove84/birds_of_play/issues/6) links the work and test results.
+The [indoor MVP tracker](https://github.com/louisbove84/birds_of_play/issues/6) covers the separate camera trial.
 
 ### Hand off work to an agent
 

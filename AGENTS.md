@@ -1,6 +1,20 @@
 # Birds of Play agent instructions
 
-Before editing, read the request, issue or PR and the relevant sections of the [plan](PLAN.md) and [architecture](ARCHITECTURE.md). The rules below apply across workflows.
+## Check scope on every task
+
+Before planning, editing or reviewing work, read the request and consult **all three** project documents on the current branch. Recheck them when resuming work.
+
+| Document | Question to answer |
+| --- | --- |
+| [PLAN.md](PLAN.md) | Which milestone does this advance, and what evidence would complete it? |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Which component owns the change? Where does its responsibility end? |
+| [DATA.md](DATA.md) | What inputs, outputs and evidence must remain compatible? |
+
+1. **Before starting**, state the milestone, component, data impact and expected check. Cite the relevant sections in the issue or PR. If a document needs no change, say why.
+2. **When scope differs**, name the conflict and pause only the affected work. Discuss alternatives with the owner. Once a change is agreed, update the affected documents before implementing it. Older issues, prototypes and memory do not override the agreed scope.
+3. **Before handoff**, compare the actual diff and evidence with all three documents. Report any remaining mismatch. Follow the [plan editing rule](#keep-decisions-separate-from-proposals) before committing or pushing.
+
+For example, the detection milestone can log two boxes in one frame. Assigning persistent track IDs belongs to a later milestone, even if a detector offers tracking by default.
 
 ## Resume work with optional Basic Memory
 
@@ -52,7 +66,7 @@ Use the matching installed skill from [engineering-skills](https://github.com/lo
 ## Keep decisions separate from proposals
 
 - [PLAN.md](PLAN.md) records confirmed product decisions and sequence. Only commit or push plan edits when a human explicitly asks to push them.
-- [ARCHITECTURE.md](ARCHITECTURE.md) describes the design. [DATA.md](DATA.md) defines bursts, replay inputs and identity evidence.
+- [ARCHITECTURE.md](ARCHITECTURE.md) describes the design. [DATA.md](DATA.md) defines observations, predictions and evidence.
 - Keep task checklists, estimates, experiments and unresolved choices in GitHub Issues. Never turn a suggestion, cost estimate or fixture value into a requirement without owner approval.
 - Update the relevant document when an approved decision changes. Keep project rules here and reusable procedures in engineering-skills. Avoid extra planning files for ordinary changes.
 
@@ -88,6 +102,7 @@ Use the matching installed skill from [engineering-skills](https://github.com/lo
 
 ### Comparison inputs
 
+- **Detection** — follow the [detection review](ARCHITECTURE.md#detection-review). Check the overlay against [saved predictions](DATA.md#detection-records) and compare both with independently labeled frames.
 - **Offline tracking** — compare the [synthetic sequence](DATA.md#offline-tracking-observations) with and without an interruption. Check paths, track IDs and duplicate observations.
 - **Synthetic hits** — run the [replay commands](README.md#try-the-activity-example) on the same hit log. Compare exact first and last hit times with the [worked example](DATA.md#worked-example) when using the supplied fixture.
 - **Timer bursts** — check that each completed record reopens with its JPEGs. Compare empty bursts, repeated views, missed arrivals, failed writes and bytes per burst. Count a visit as photographed only if a frame shows the target subject.

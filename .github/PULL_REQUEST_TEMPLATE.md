@@ -9,6 +9,14 @@
 
 ## What changed
 
+## Scope check
+
+<!-- Cite the applicable sections and explain any approved scope changes. -->
+
+- **PLAN.md** — milestone advanced and evidence
+- **ARCHITECTURE.md** — components affected
+- **DATA.md** — compatibility or approved changes
+
 ## Visual proof
 
 <!-- Attach or link the actual screenshot or short video. Caption it with the tested commit, what to look for and whether the input is synthetic. -->
@@ -25,6 +33,7 @@
 
 ## Checklist
 
+- [ ] Checked the final diff against all three documents and recorded any agreed changes.
 - [ ] Changes stay within the requested scope.
 - [ ] Archive and deployment changes, if any, are explicitly scoped.
 - [ ] Every criterion passed and the visual proof opens for the current head.

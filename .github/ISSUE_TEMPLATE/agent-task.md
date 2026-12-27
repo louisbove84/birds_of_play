@@ -10,6 +10,14 @@ assignees: []
 
 <!-- Describe one outcome. Identify a parent tracker or existing PR if applicable. -->
 
+## Scope check
+
+<!-- Cite the applicable section of each document. Resolve conflicts with the owner before implementation. -->
+
+- **PLAN.md** — milestone and stopping point
+- **ARCHITECTURE.md** — component and boundaries
+- **DATA.md** — inputs, outputs and evidence
+
 ## Handoff
 
 <!-- Record the owner's direct Cursor or Codex handoff. This form does not launch an agent or authorize a merge. -->

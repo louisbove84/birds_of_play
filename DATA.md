@@ -1,10 +1,39 @@
-# Activity data
+# Observation data
 
-The [existing replay](#optional-desktop-replay) reads motion timestamps. The proposed tracker needs spatial observations as well. The [camera record](#proposed-on-device-record) is a separate source of images.
+Start with recorded video and frame-level predictions. Keep the original recording, model output and [reviewed labels](#detection-labels) separate so a correction never erases what the detector saw.
+
+## Detection records
+
+For the [first review](ARCHITECTURE.md#detection-review), the proposed log has one record per frame. Each run links to the detector version, class list, thresholds and preprocessing settings. Each sequence links to the source recording.
+
+**Synthetic example** — Two objects of the same class appear in one frame. Each has its own box. Neither needs a track ID.
+
+```json
+{
+  "run_id": "run-01",
+  "source_id": "camera-01",
+  "sequence_id": "clip-01",
+  "frame_index": 12,
+  "timestamp_ms": 400,
+  "width": 640,
+  "height": 360,
+  "status": "ok",
+  "detections": [
+    {"class": "car", "confidence": 0.94, "box": [40, 90, 180, 210]},
+    {"class": "car", "confidence": 0.82, "box": [310, 80, 500, 230]}
+  ]
+}
+```
+
+- **Frame** — Count from zero in presentation order. Use elapsed media time when available. Leave it null when unknown.
+- **Box** — Undo resizing and padding. Store `[left, top, right, bottom]` in original pixels from the top left, excluding the right and bottom edges.
+- **Result** — With `status: "ok"`, an empty list means no boxes were selected. Only review can confirm an empty scene. For a missing or unusable frame or failed inference, record `status: "gap"`, a reason and `detections: null`.
+
+For a real run, pick a log entry, open its source frame and redraw the saved boxes, classes and scores. They should match the overlay. Check accuracy separately against independent labels.
 
 ## Offline tracking observations
 
-This example describes the proposed [first tracking test](ARCHITECTURE.md#first-offline-tracking-test). It is not an input to `tools/replay.py`.
+After the detection review, the tracker can read the saved frame records. The [first tracking test](ARCHITECTURE.md#first-offline-tracking-test) also uses the synthetic sequence below to isolate tracking errors.
 
 Supply ordered frames with a source, sequence, frame index, optional timestamp and observation status. A usable frame contains zero or more selected bounding boxes in source coordinates. A missing frame supplies no evidence of presence or absence.
 
