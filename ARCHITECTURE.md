@@ -2,7 +2,7 @@
 
 Follow each object across frames, keep the evidence behind its path and use reviewed examples to improve the models. The [plan](PLAN.md) describes the goals. This guide shows how data moves between components.
 
-**Status** — The [motion replay](README.md#try-the-activity-example) works today. The tracker and learning pipeline below are proposed.
+**Status** — The video pipeline below is proposed. The existing [motion replay](README.md#try-the-activity-example) only groups timestamps.
 
 ## Overview
 
@@ -39,7 +39,7 @@ flowchart TD
 
 Follow the solid arrows to track an object. Re-identification (Re-ID) checks whether it has appeared before. The dotted arrows show two independent uses of tracks. Approved models from part 5 feed back into detection and recognition.
 
-**Build [part 4](#first-offline-tracking-test) first.** Synthetic boxes stand in for parts 1–3 so we can test tracking on its own.
+**Build parts 1–3 first.** Read a recorded clip, prepare the frames and detect objects. Stop for the [detection review](#detection-review) before linking boxes across frames.
 
 <a name="1-image-capture"></a>
 
@@ -47,7 +47,7 @@ Follow the solid arrows to track an object. Re-identification (Re-ID) checks whe
 
 ## 1. Video input
 
-- **Read** a recording, image sequence or live stream. Give each source and sequence an ID.
+- **Read** one approved recording first. Later inputs can include image sequences and live streams. Give each source and sequence an ID.
 - **Order** frames within the sequence. Keep each frame’s index and timestamp when available.
 
 <details>
@@ -93,8 +93,14 @@ Close files before publishing a recording. On restart, validate the references a
 
 ## 3. Object detection
 
-- **Locate** each visible object with a bounding box. Record its class, confidence score and detector version.
-- **Select** boxes using the configured classes and confidence thresholds. Pass their original coordinates and frame IDs to part 4.
+- **Locate** objects in each frame independently. Predict a bounding box, class and confidence for each detection. Start with one pretrained detector. YOLO is a candidate.
+- **Select** boxes using the configured classes and confidence thresholds. Map them back to the original frame and save the [detection log](DATA.md#detection-records). Draw the overlay from those records.
+
+### Detection review
+
+1. Agree on the target classes and independently [label a sample](DATA.md#detection-labels) before viewing predictions. Include moving and stationary objects, two of the same class and frames with no targets.
+2. Compare the overlay and log against the originals. Report misses, false detections, wrong classes and misplaced boxes. Identify unsupported classes and processing gaps separately.
+3. Review the errors with the owner. Decide whether to improve detection or start part 4. No track IDs or identity matching are needed for this review.
 
 <details>
 <summary>What does the tracker receive when nothing is detected?</summary>
@@ -122,7 +128,9 @@ Check [detector class coverage](https://huggingface.co/PekingU/rtdetr_r18vd/blob
 
 ### First offline tracking test
 
-Feed the tracker [synthetic boxes](DATA.md#offline-tracking-observations) for two objects. One stops while the other leaves. Expect two paths, with the stationary object keeping its ID. A missing frame leaves a gap.
+After detection review, run the tracker on the saved clip twice, once with reviewed boxes and once with saved predictions for the same frames. Compare paths and ID switches to see which errors start with detection.
+
+To test tracking in isolation, feed the tracker [synthetic boxes](DATA.md#offline-tracking-observations) for two objects. One stops while the other leaves. Expect two paths, with the stationary object keeping its ID. A missing frame leaves a gap.
 
 Interrupt the run while both tracks are active. Resume and check for the same paths, IDs and observation counts as an uninterrupted run. Repeat with another accepted class label and the same geometry and timing. The paths should be unchanged.
 
@@ -190,7 +198,7 @@ flowchart TD
 
 ### Occupancy tracker
 
-Choose a region and a rule for inclusion, such as the bottom center of a box falling inside a polygon. One visit stays open while any selected object remains there. The first offline test should produce one visit if counting is enabled.
+Choose a region and a rule for inclusion, such as the bottom center of a box falling inside a polygon. One visit stays open while any selected object remains there. The synthetic tracking test should produce one visit if counting is enabled.
 
 ```mermaid
 flowchart TD
@@ -325,7 +333,7 @@ Test these candidate models on saved clips first. A teacher supplies examples or
 | Re-ID baseline | [DINOv2 Small](https://huggingface.co/facebook/dinov2-small) | [88.2 MB](https://huggingface.co/facebook/dinov2-small/tree/main) | Global vector, optional patch vectors |
 | Optional class labels | [BioCLIP 2](https://huggingface.co/imageomics/bioclip-2) | [1.71 GB](https://huggingface.co/imageomics/bioclip-2/tree/main) | None planned |
 
-**Optional classification** — Choose a classifier suited to the application. The biological classifier above is one example. [Class labels](DATA.md#class-labels) can prioritize review but cannot establish identity.
+**Optional finer classification** — The detector supplies the initial class. A specialist model can refine it later, for example by predicting a species from a crop. [Class labels](DATA.md#class-labels) can prioritize review but cannot establish identity.
 
 **DINOv2 baseline storage example** — At 224 × 224, one [384-value](https://huggingface.co/facebook/dinov2-small/blob/main/config.json) FP32 global vector takes 1.5 KiB. The 16 × 16 patch grid adds 384 KiB. Only load reference patches for shortlisted IDs.
 
@@ -455,7 +463,7 @@ Keep each sequence and its tracker state together. Resume from a consistent chec
 
 ### Processing priorities
 
-Start with offline replay. As live sources become available, protect capture and let background tasks yield to live work.
+Start with detection on recorded video. As live sources become available, protect capture and let background tasks yield to live work.
 
 | Priority when resources compete | Example workload |
 | --- | --- |

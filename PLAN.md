@@ -4,23 +4,30 @@ Build a general-purpose tracker that follows objects through a camera’s field 
 
 Every track should lead back to the observations that produced it. That lets us investigate mistakes, recognize returning objects and train better models from reviewed examples.
 
-## What we’re building
-
-1. **Detect objects.** Record where each object appears in a frame. Keep a reference to the source image, the detection score and the model version.
-2. **Track movement.** Assign a track ID and log the object’s path from first to last sighting. Keep following it if it stops. Mark gaps where the camera loses sight of it.
-3. **Extract visual features.** Select clear views from each track. Compare the whole object first, then test whether matching smaller regions improves recognition.
-4. **Recognize returns.** Compare new tracks with existing profiles. Prefer a duplicate profile to an incorrect merge. Preserve the original tracks so later evidence can correct a match.
-5. **Improve the models.** Trace predictions back to the frames and crops that produced them. Review labels, assemble training and evaluation sets, and compare candidate models against the current baseline.
-
 ## Build first
 
-Start offline with [two objects in a saved sequence](ARCHITECTURE.md#first-offline-tracking-test). Feed synthetic bounding boxes directly to the tracker. An interrupted run should reproduce the same paths and IDs as an uninterrupted run. This isolates tracking errors before we introduce a detector.
+**Run one pretrained detector offline on a short recorded clip.** Check what the model sees in each frame, including objects that stop moving. Produce two outputs from the same predictions.
 
-Then connect recorded video, evaluate recognition across separate appearances and add live processing incrementally. Today’s [motion replay](README.md#try-the-activity-example) checks timing only.
+1. **Annotated video** showing a bounding box, predicted class and confidence for each selected detection.
+2. **A detection log** linking those predictions to the [original frames and model settings](DATA.md#detection-records), including frames with no detections or failed processing.
+
+Stop for the [detection review](ARCHITECTURE.md#detection-review). The owner reviews the errors and decides whether to proceed to tracking. Keep the original clip and predictions so we can test tracking against the same evidence later.
+
+Start fresh. Leave the [old motion replay](README.md#try-the-activity-example) and previous tracking prototype out of this build.
+
+## What we’re building
+
+| Stage | What we should be able to show |
+| --- | --- |
+| 1. Detect and log | Pick a frame and trace every displayed class, score and box to its saved prediction. |
+| 2. Track movement | Link boxes into paths with temporary IDs. Follow a stopped object and mark gaps. Compare paths using reviewed boxes and detector output on the same clip. |
+| 3. Extract visual features | Retrieve clear crops from a track. Compare whole objects, then test whether matching smaller regions helps. |
+| 4. Recognize returns | Link separate appearances to a profile. Prefer duplicates to false merges and preserve the evidence to revise matches. |
+| 5. Improve models | Reproduce a training set from reviewed examples and compare a candidate with the baseline on held-out data. |
 
 ## How the models improve
 
-Keep [original observations, predictions and reviewed labels](ARCHITECTURE.md#from-a-frame-to-a-training-example) linked but separate. A corrected box can train the detector even when the object's identity is unknown. Training the recognition model requires evidence of which views show the same individual.
+Collect corrections from the first stage. Keep [original observations, predictions and reviewed labels](ARCHITECTURE.md#from-a-frame-to-a-training-example) linked but separate. A corrected box can train the detector even when the object's identity is unknown. Training the recognition model requires evidence of which views show the same individual.
 
 For [re-identification](ARCHITECTURE.md#user-content-re-identification), compare DINOv3 Small, the preferred candidate, with DINOv2 Small, the baseline. Use the same retained images for both. Favor the model that recognizes more returns within the agreed limit on false matches.
 
