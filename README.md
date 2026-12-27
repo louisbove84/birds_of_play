@@ -25,6 +25,16 @@ Stop after a reviewer can reproduce the run and inspect both outputs.
 
 For a broken path, show the first failing frame. Record the cause as detection, tracking or unresolved. Review the baseline before tuning.
 
+### Hand off the replay
+
+Ask the reviewer what decision the clip needs to support. A useful starting question is “When did the stationary subject lose its track, and what should we check first?”
+
+1. **Reproduce the result.** Give the reviewer the commands, code revision and approved inputs. See whether they can match the counts and locate the first difference without coaching.
+2. **Trace the cause.** Check frame availability, then compare the reference and detector boxes before inspecting ID assignments. If the evidence is incomplete, leave the cause unresolved.
+3. **Use the feedback.** Beside the comparison table, note time to first successful run and where the reviewer got stuck. For a blocker, record the smallest example, expected and actual results, and one fix the next reviewer could verify.
+
+**Worked example with synthetic boxes.** Run [the replay from PR #24](https://github.com/louisbove84/birds_of_play/blob/0e4569f2de1b9ec00d91329b505e96b4beb1b163/README.md#try-offline-tracking). In a copy of the input, remove only the box `[174, 190, 282, 260]` at frame 7 and run it again. The stationary subject returns as ID 3 instead of ID 2 at frame 8. The first difference is the missing box at frame 7. This simulates a missed detection. No detector ran.
+
 ### What waits
 
 After review, consider one follow-up at a time.
