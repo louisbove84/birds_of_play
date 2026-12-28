@@ -9,7 +9,7 @@ from PIL import Image
 
 from video.frames import Recording, elapsed_ms, prepare
 
-FIXTURES = Path(__file__).parent / "fixtures"
+FIXTURES = Path(__file__).parent / "fixtures" / "frames"
 SPEC = json.loads((FIXTURES / "numbered.json").read_text())
 CLIP = Recording(FIXTURES / SPEC["file"], SPEC["source_id"], SPEC["sequence_id"])
 

@@ -13,7 +13,7 @@ from video.frames import Recording, Resize
 from video.render import annotated, render
 from video.yolox import CLASSES, GRID, select
 
-CLIP = Recording(Path(__file__).parent / "fixtures/numbered.mp4", "synthetic", "numbered")
+CLIP = Recording(Path(__file__).parent / "fixtures/frames/numbered.mp4", "synthetic", "numbered")
 
 
 class FakeDetector:

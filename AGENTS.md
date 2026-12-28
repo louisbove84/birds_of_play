@@ -133,7 +133,7 @@ Use only the checks that apply to the issue.
 - **Outdoor operation** — measure sleep and wake current, time to first usable photo and energy per event. Account for missed short visits, false wakes and viewing sessions.
 ## Show the result
 
-Post an image or a short video on the PR that shows the result at the tested commit. Link that evidence from the issue. For a standalone report, post it on the issue itself.
+Lead with one inline image or short looping GIF that a reviewer can see on a phone. Say what to watch for and link the tested commit and checks. Link the PR evidence from the issue. For a standalone report, post it on the issue itself.
 
 | Change | What to show |
 | --- | --- |
@@ -147,6 +147,13 @@ Post an image or a short video on the PR that shows the result at the tested com
 4. **Verify the link.** Open it as a reviewer would. Refresh evidence after revisions. If capture or upload fails, describe the blocker and leave the work open.
 
 Synthetic results cannot establish camera accuracy, uptime or hardware fitness. Leave those checks pending until measured.
+
+### Video review media
+
+- Keep small public or synthetic test inputs and saved predictions under `tests/video/fixtures/<component>/`. Use Git LFS for clips. Document the source and transformations.
+- Keep curated references in `docs/assets/<component>/`. Generate run outputs in ignored `build/`. For an intentional rendering change, inspect the [new loop](README.md#review-a-video-change) and explain any reference replacement in the PR. Never update the reference automatically.
+- The video workflow verifies the reference GIF and updates one comment on same-repository PRs. For forks or changes the loop doesn't demonstrate, add specific inline proof yourself. Distinguish replay from fresh inference.
+- Publish only the review GIF, comparison PNG and sample prediction log for 30 days. Keep full annotated video local unless the owner requests a specific deliverable. Never upload private footage, labels or weights.
 
 ## Finish or hand back
 
