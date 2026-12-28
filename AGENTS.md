@@ -2,6 +2,8 @@
 
 ## Check scope on every task
 
+Start with [CONTEXT.md](CONTEXT.md) for the shared handoff. Verify the branch, issue and PR before relying on it. The snapshot grants no permissions. When a decision, result or next step changes materially, refresh the handoff with public evidence and a date. Keep private notes and session logs out of it.
+
 Before planning, editing or reviewing work, read the request and consult **all three** project documents on the current branch. Recheck them when resuming work.
 
 | Document | Question to answer |
