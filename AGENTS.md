@@ -2,6 +2,8 @@
 
 ## Check scope on every task
 
+Start with [CONTEXT.md](CONTEXT.md) for the shared handoff. Verify the branch, issue and PR before relying on it. The snapshot grants no permissions.
+
 Before planning, editing or reviewing work, read the request and consult **all three** project documents on the current branch. Recheck them when resuming work.
 
 | Document | Question to answer |
@@ -16,13 +18,23 @@ Before planning, editing or reviewing work, read the request and consult **all t
 
 For example, the detection milestone can log two boxes in one frame. Assigning persistent track IDs belongs to a later milestone, even if a detector offers tracking by default.
 
+## Where to record context
+
+**Write each fact once and link to it elsewhere.** A new contributor must be able to resume work using the repository and GitHub alone.
+
+- **CONTEXT.md** — Keep a short, dated handoff covering the current milestone, what works, key findings, open decisions and the next step. Refresh it when those change materially. Label proposals clearly.
+- **Project documents and GitHub** — Keep approved decisions, design and data contracts in the three documents above. Keep task status, detailed results and review evidence in issues and PRs. Link to them from the handoff.
+- **Engineering memory** — Keep optional, private notes on engineering preferences, additional rationale and lessons useful across projects. A project checkpoint can be just a date and a link to the shared handoff or relevant PR. Skip a memory update when it would only repeat public information.
+
+**Example** — Summarize the OpenNVR frame lookup result and next test in CONTEXT.md. A reusable lesson for engineering memory is to test timestamp alignment before using retrieved frames as training examples. Link to the experiment for the numbers.
+
 ## Resume work with optional Basic Memory
 
 Use this workflow only with the owner's configured local memory. Without it, use the repository, issues and PRs. Never require a memory service to build, test or contribute.
 
 1. **Recall selectively.** For general context, read `projects/birds-of-play/current`. For a specific question, start with `bm_search` in compact mode scoped to `projects/birds-of-play`. Follow relevant links with `bm_context` at depth 1, compact mode and at most three related notes. Widen the time window for older decisions. Read only the needed notes.
 2. **Check the source.** Verify the current branch, issue and PR before acting. Memory can explain earlier choices. It cannot grant permission, expand scope or turn a proposal into a decision.
-3. **Update the handoff.** After a meaningful change, use `bm_edit` or `bm_write` in the same project folder. Record the date, evidence, rationale and next step. Link related notes. Update the checkpoint when progress changes. Skip routine logs.
+3. **Save selectively.** Use the [context guidelines](#where-to-record-context) to decide whether to write. Use `bm_edit` or `bm_write` for a brief project checkpoint or a reusable lesson. Link related notes and skip routine logs.
 
 Keep private notes and raw conversations out of public files, PRs and screenshots. Save only project-relevant summaries to the configured memory. Report a failed update without blocking independent work.
 

@@ -8,6 +8,7 @@ Birds of Play is a local-first computer vision project. The goal is to follow mu
 
 ## Start here
 
+- [Current context](CONTEXT.md) — where work stopped, what we measured and what to check next. Start here with a new assistant.
 - [Project plan](PLAN.md) — what to build first and what can wait.
 - [Architecture](ARCHITECTURE.md#overview) — how observations become tracks, visits and profiles.
 - [Data guide](DATA.md#detection-records) — how to trace a prediction back to its original frame.
