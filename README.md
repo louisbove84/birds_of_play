@@ -4,7 +4,7 @@ Birds of Play is a local-first computer vision project. The goal is to follow mu
 
 **First milestone** — Run a pretrained detector on a recorded clip. Review the boxes, predicted classes and confidence scores in an annotated video alongside a matching frame log. [Review detection errors](ARCHITECTURE.md#detection-review) before starting tracking.
 
-**Working today** — Only the separate [motion example](#try-the-activity-example) runs on the supplied timestamps. The video pipeline is still in design.
+**Working today** — Read a recording, [run a detector and replay the log](#detect-and-replay) locally. Tracking awaits detection review. The [motion example](#try-the-activity-example) remains separate.
 
 ## Start here
 
@@ -12,6 +12,40 @@ Birds of Play is a local-first computer vision project. The goal is to follow mu
 - [Architecture](ARCHITECTURE.md#overview) — how observations become tracks, visits and profiles.
 - [Data guide](DATA.md#detection-records) — how to trace a prediction back to its original frame.
 - [Indoor camera trial](PLAN.md#indoor-mvp) — a separate experiment for capture and storage.
+
+## Read recorded frames
+
+Use Python 3.13 and Git LFS. From the repository root on macOS or Linux run
+
+```sh
+git lfs pull --include="tests/video/fixtures/numbered.mp4"
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r video/requirements.txt
+python -m video.frames tests/video/fixtures/numbered.mp4 --source synthetic --sequence numbered
+python -m unittest discover -s tests/video -v
+```
+
+Expect ten records numbered 0–9, 200 ms apart. Keep each source and sequence pair tied to one unchanged recording. The reader preserves media timestamps when available. A reported decode failure has a reason. The reader cannot reconstruct frames lost before recording or silently omitted by the decoder.
+
+## Detect and replay
+
+After the setup above, download the [official YOLOX-S ONNX weights](https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx) once. Keep the model, clip and results in the ignored `build/` directory. These commands use the public [Ducks.ogv](https://commons.wikimedia.org/wiki/File:Ducks.ogv) sample by Tvabutzku1234 (CC0).
+
+```sh
+mkdir -p build
+curl -fL https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx -o build/yolox_s.onnx
+curl -fL https://upload.wikimedia.org/wikipedia/commons/5/58/Ducks.ogv -o build/Ducks.ogv
+python -m video.detect build/Ducks.ogv build/yolox_s.onnx build/ducks --source commons --sequence ducks --classes bird
+python -m video.render build/Ducks.ogv build/ducks build/annotated.mp4
+python -m video.render build/Ducks.ogv build/ducks build/frame840.png --frame 840
+```
+
+- **Detect** — Omit `--classes` to keep all supported COCO classes. Defaults are `--confidence 0.25` and `--nms 0.45` for same-class overlap suppression. A different detector can implement the [adapter interface](video/detect.py). The current CLI loads YOLOX-S.
+- **Inspect** — `run.json` records the source and model hashes, settings and frame counts. Each line of `frames.jsonl` links [predictions](DATA.md#detection-records) to a frame. An empty list means no selected boxes. A gap has a reason and null detections.
+- **Replay** — Rendering needs only the unchanged clip and log. The silent MP4 requires fixed dimensions and increasing media times. Use a PNG for a single frame with unknown time. Choose new output names for each run to preserve prior results.
+
+See [three example frames](tests/video/fixtures/overlay.jpg) alongside the saved predictions. The bottom row illustrates a false detection.
 
 ## Try the activity example
 
