@@ -1,0 +1,15 @@
+{
+  "file": "numbered.mp4",
+  "sha256": "99c36d766b9d2b0a6e47529041687ac4dfd8922819597962e2353d847334fa04",
+  "source_id": "synthetic",
+  "sequence_id": "numbered",
+  "width": 480,
+  "height": 270,
+  "timestamps_ms": [0, 200, 400, 600, 800, 1000, 1200, 1400, 1600, 1800],
+  "source_box": [54, 68, 276, 212],
+  "corruption": {
+    "offset_bytes": 1449,
+    "replace_hex": "ffffffff",
+    "gap_index": 2
+  }
+}

@@ -4,7 +4,7 @@ Birds of Play is a local-first computer vision project. The goal is to follow mu
 
 **First milestone** — Run a pretrained detector on a recorded clip. Review the boxes, predicted classes and confidence scores in an annotated video alongside a matching frame log. [Review detection errors](ARCHITECTURE.md#detection-review) before starting tracking.
 
-**Working today** — Only the separate [motion example](#try-the-activity-example) runs on the supplied timestamps. The video pipeline is still in design.
+**Working today** — The offline reader prints one source reference per decoded frame or known decode failure. The [motion example](#try-the-activity-example) remains separate.
 
 ## Start here
 
@@ -12,6 +12,21 @@ Birds of Play is a local-first computer vision project. The goal is to follow mu
 - [Architecture](ARCHITECTURE.md#overview) — how observations become tracks, visits and profiles.
 - [Data guide](DATA.md#detection-records) — how to trace a prediction back to its original frame.
 - [Indoor camera trial](PLAN.md#indoor-mvp) — a separate experiment for capture and storage.
+
+## Read recorded frames
+
+Use Python 3.13 and Git LFS. From the repository root on macOS or Linux run
+
+```sh
+git lfs pull --include="tests/video/fixtures/numbered.mp4"
+python3.13 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r video/requirements.txt
+python -m video.frames tests/video/fixtures/numbered.mp4 --source synthetic --sequence numbered
+python -m unittest discover -s tests/video -v
+```
+
+Expect ten records numbered 0–9, 200 ms apart. Keep each source and sequence pair tied to one unchanged recording. The reader preserves media timestamps when available. A reported decode failure has a reason. The reader cannot reconstruct frames lost before recording or silently omitted by the decoder.
 
 ## Try the activity example
 
