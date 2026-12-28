@@ -44,7 +44,7 @@ assignees: []
 - **Expected result** —
 - **Image or short video to post** —
 
-<!-- For example, capture the synthetic replay showing both event intervals. Keep private recordings out of public uploads. -->
+<!-- For example, show a frame overlay alongside its saved detections. Keep private recordings out of public uploads. -->
 
 ## Notes
 

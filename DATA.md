@@ -93,9 +93,9 @@ A timer triggered this burst. No motion detector ran, so the detector and motion
 
 **Several bursts can belong to one visit.** A stationary subject can appear in several bursts without generating a single motion hit.
 
-The same distinction applies to motion replay. In the [worked example](#worked-example), the gap from 3,200 to 6,200 ms closes the first event. The hit log alone cannot tell us whether the region emptied.
+A gap between two bursts does not establish that the region emptied.
 
-- If images show a subject stayed through the gap, both events belong to the same visit.
+- If images show a subject stayed through the gap, both bursts belong to the same visit.
 - If images confirm an empty region followed by a new arrival, a new visit begins.
 - If only hit times are available, report the event count and leave the visit count unknown.
 
@@ -115,47 +115,6 @@ The [tracking design](ARCHITECTURE.md#user-content-open-part-4) keeps later obse
 - A new arrival after confirmed vacancy starts a new visit when occupancy tracking is enabled. A lost path can start a new track within an open visit. Neither establishes a new subject.
 - The timer record does not require an identity field. A track needs no visit, profile or verified subject ID.
 - Leave an unresolved `subject_id` null. Count visits, tracks and verified individuals separately.
-
-## Optional desktop replay
-
-The [replay tool](tools/replay.py) reads a log of motion hits and groups them into time intervals. It runs on a computer and has no role in triggering or saving camera bursts.
-
-### Timing input
-
-- Supply one JSON object per recording, covering **one device and one boot**.
-- Start a new recording after each reset.
-- Use **elapsed milliseconds** throughout. Never use frame numbers or wall time.
-
-| Field | Meaning | Required value |
-| --- | --- | --- |
-| `hits_ms` | Times when frames passed the motion threshold | List of strictly increasing, nonnegative integers |
-| `confirm_ms` | Maximum gap between the first two hits | Positive integer |
-| `quiet_ms` | Time without another hit before an event closes | Positive integer |
-
-### How replay groups motion hits
-
-The next hit or the end of the input advances replay time. The confirmation and quiet windows apply only to this log.
-
-| State | Rule |
-| --- | --- |
-| First hit | Keep it as a candidate. |
-| Waiting for confirmation | A second hit at or before the confirmation deadline starts a motion interval at the first hit. A later hit replaces the candidate. |
-| Active interval | A hit before the quiet deadline extends the interval and resets that deadline. |
-| Quiet deadline reached | Close at the last hit. A hit at or after the deadline becomes a new candidate. |
-| End of input | Return confirmed intervals and discard any isolated hit. |
-
-### Worked example
-
-The [synthetic recording](tests/fixtures/activity.json) uses a **500 ms** confirmation window and a **3,000 ms** quiet interval.
-
-- **0 ms** — the first hit expires before another arrives.
-- **1,000 and 1,300 ms** — two hits 300 ms apart confirm the first event.
-- **3,200 ms** — another hit extends the same event.
-- **6,200 ms** — the full quiet interval has elapsed. The first event ends at 3,200 ms. This hit starts a new candidate.
-- **6,500 ms** — the second event is confirmed.
-- **11,000 ms** — replay discards this isolated hit.
-
-**Replay output** — two motion intervals, **1,000–3,200 ms** and **6,200–6,500 ms**, including both endpoints. These times tell us nothing about how many bursts the camera saved.
 
 ## Later review and identification
 

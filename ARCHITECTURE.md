@@ -2,7 +2,7 @@
 
 Follow each object across frames, keep the evidence behind its path and use reviewed examples to improve the models. The [plan](PLAN.md) describes the goals. This guide shows how data moves between components.
 
-**Status** — The video pipeline below is proposed. The existing [motion replay](README.md#try-the-activity-example) only groups timestamps.
+**Status** — [Offline detection and replay](README.md#detect-and-replay) work on recorded video. Tracking and later stages await detection review.
 
 ## Overview
 

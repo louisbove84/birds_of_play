@@ -13,7 +13,7 @@ Every track should lead back to the observations that produced it. That lets us 
 
 Stop for the [detection review](ARCHITECTURE.md#detection-review). The owner reviews the errors and decides whether to proceed to tracking. Keep the original clip and predictions so we can test tracking against the same evidence later.
 
-Start fresh. Leave the [old motion replay](README.md#try-the-activity-example) and previous tracking prototype out of this build.
+Keep the previous tracking prototype out of this build.
 
 ## What we’re building
 

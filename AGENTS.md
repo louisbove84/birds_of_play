@@ -43,13 +43,13 @@ The owner starts a session in Cursor or Codex with the [item number and handoff]
 
 | Responsibility | Birds of Play examples |
 | --- | --- |
-| **Agent can finish with opt-in** | Fix a broken guide link, add a synthetic regression test, correct a replay bug against an existing timing rule, or report a reproducible fixture result. |
+| **Agent can finish with opt-in** | Fix a broken guide link, add a synthetic regression test, correct an overlay against a saved prediction, or report a reproducible fixture result. |
 | **Agent prepares, owner merges** | Implement the first occupancy tracker or change a data contract, dependency, agent rule, CI workflow, deployment, firmware, access control or retention policy. |
 | **Owner decides or measures first** | Pick hardware, choose a new timeout, judge image quality through glass, decide what data may leave the camera, remove the archive or sign off on the MVP. |
 
 The **whole task** must be small, reversible, within named paths and fully verifiable against an agreed result using public or synthetic inputs. If any part needs the owner, hand it back. Split independent work into a separate task.
 
-**Example** — an agent can finish a test showing that a hit at the quiet deadline starts a new candidate. The owner decides whether that rule should change. Neither task closes the indoor MVP tracker or the window trial.
+**Example** — an agent can finish a regression test showing that a failed decode leaves a gap. The owner decides whether to change the data contract. Neither task closes the indoor MVP tracker or the window trial.
 
 ## Choose the workflow
 
@@ -96,7 +96,7 @@ Use the matching installed skill from [engineering-skills](https://github.com/lo
 ## Project checks
 
 - Use the [task template](.github/ISSUE_TEMPLATE/agent-task.md) for implementation issues and the [PR template](.github/PULL_REQUEST_TEMPLATE.md) for changes against `main`. Use conventional commit subjects of 50 characters or fewer.
-- For replay, test an isolated hit and hits before, at and after each [timing boundary](DATA.md#how-replay-groups-motion-hits). A hit at the confirmation deadline qualifies. A hit at the quiet deadline starts a new candidate.
+- For video changes, follow the [local setup](README.md#read-recorded-frames) and run `python -m unittest discover -s tests/video -v`. Verify that the suite ran tests and inspect any failures or skips.
 - For [burst storage](DATA.md#proposed-on-device-record), test missing photos and interrupted saves. Earlier completed bursts must remain readable.
 - Report masked failures or a check that still fails after two repair pushes. Pause that repair. A deployment failure does not expand scope.
 
@@ -104,7 +104,6 @@ Use the matching installed skill from [engineering-skills](https://github.com/lo
 
 - **Detection** — follow the [detection review](ARCHITECTURE.md#detection-review). Check the overlay against [saved predictions](DATA.md#detection-records) and compare both with independently labeled frames.
 - **Offline tracking** — compare the [synthetic sequence](DATA.md#offline-tracking-observations) with and without an interruption. Check paths, track IDs and duplicate observations.
-- **Synthetic hits** — run the [replay commands](README.md#try-the-activity-example) on the same hit log. Compare exact first and last hit times with the [worked example](DATA.md#worked-example) when using the supplied fixture.
 - **Timer bursts** — check that each completed record reopens with its JPEGs. Compare empty bursts, repeated views, missed arrivals, failed writes and bytes per burst. Count a visit as photographed only if a frame shows the target subject.
 - **Recorded frames** — use an independent reference recording or timed observer log. Replay frames in timestamp order with the same region of interest and settings. For optional motion grouping, compare hit times before comparing grouped events.
 
@@ -139,9 +138,9 @@ Post an image or a short video on the PR that shows the result at the tested com
 | --- | --- |
 | Guide or diagram | A screenshot of the rendered section at a readable width |
 | UI or tracking behavior | A before/after image or a short clip showing the interaction or track IDs over time |
-| Replay, tests or other nonvisual work | A terminal screenshot or plot showing the input and actual output, such as both event intervals |
+| Replay, tests or other nonvisual work | A terminal screenshot or plot showing the input and actual output, such as decoded frame indices and timestamps |
 
-1. **Run the checks.** For timing changes, run both [replay and test commands](README.md#try-the-activity-example). Inspect the output even when CI is green.
+1. **Run the checks.** Follow the [project checks](#project-checks) for the change. Inspect the output even when CI is green.
 2. **Capture the result.** Use real output from the tested revision. Label synthetic inputs. Keep household footage, private paths, credentials and identifying details out of public uploads.
 3. **Post the evidence.** Attach the media on GitHub or link the viewable image or clip from the run. Include the commit, input, command, expected and observed results, and any checks still pending.
 4. **Verify the link.** Open it as a reviewer would. Refresh evidence after revisions. If capture or upload fails, describe the blocker and leave the work open.
@@ -156,7 +155,7 @@ For `agent-ready` or any unmet condition, post the result, what remains and the 
 
 - **Authority** — recheck the owner's `agent-finish` handoff and the entire diff against the approved scope. Use the rules on the base branch. A PR cannot grant itself permission.
 - **Proof** — every acceptance criterion passed and the [visual evidence](#show-the-result) opens for the exact revision tested.
-- **Checks** — for a PR, confirm Activity replay and all required and task-specific checks passed on the current head. Report any other failure. Escalate a failed check unless the owner has already confirmed it is unrelated and optional.
+- **Checks** — for a PR, confirm **Frame reader and detection** and all other required and task-specific checks passed on the current head. Report any other failure. Escalate a failed check unless the owner has already confirmed it is unrelated and optional.
 - **Review** — the PR is open, out of draft and targets `main` in this repository. Check for conflicts, unresolved threads, requested changes and missing approvals. Any of these blocks merging.
 - **Revisions** — if the head changes, review the diff and refresh checks and proof before proceeding.
 
