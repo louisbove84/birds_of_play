@@ -33,14 +33,21 @@ Expect ten records numbered 0–9, 200 ms apart. Keep each source and sequence p
 
 ### Check Python quality
 
-With the video environment above, run the same lint rules and measure the unit tests locally.
+Use the clean video environment above and pip 25.1 or newer. The quality group adds mypy and pip-audit outside the runtime image.
 
 ```sh
+python -m pip install --only-binary=:all: --group quality
 ruff check video tests/video
+ruff format --check video tests/video
+mypy video tests/video
 python -m tests.video.run_with_coverage
+python -m pip list --format freeze --exclude pip --exclude birds-of-play-video > build/deps.txt
+pip-audit --strict --no-deps --disable-pip -r build/deps.txt
 ```
 
-The [video workflow](.github/workflows/video-tests.yml) reports Ruff findings separately. [Ruff](pyproject.toml) checks Python errors and flags functions with a McCabe complexity score above 10 (C901). The Actions summary shows missing lines and branch exits for `video/`. The overall percentage combines statements and branches. Use the missing paths to choose worthwhile tests. There is no coverage threshold.
+[Ruff](pyproject.toml) checks formatting, Python errors and functions with a McCabe complexity score above 10 (C901). Use `ruff format video tests/video` to apply formatting. mypy checks function bodies even when annotations are incomplete. Coverage reports missing lines and branch exits without enforcing a minimum. For workflow changes, run [actionlint](https://github.com/rhysd/actionlint) from the repository root.
+
+The raw audit reports every advisory and exits nonzero on findings. The [video workflow](.github/workflows/video-tests.yml) warns only for [CVE-2026-137940](https://github.com/advisories/GHSA-rr9w-vmjp-9cg9) on Pillow 13.0.0 while no fix is listed. The video code does not use the affected ImageMath division or modulo operations. A published fix, another finding or a failed scan blocks the gate. Revisit this exception before introducing ImageMath.
 
 ## Detect and replay
 
@@ -106,7 +113,7 @@ GitHub requires **Frame reader and detection** before merging into `main`. The [
 
 ### ML inspection and video wheel
 
-After the required check passes, a separate job builds the Python package and runs two checks on PRs, pushes to `main` and manual runs. Open the Actions summary from the PR comment for the results.
+After the code, dependency and video checks pass, a separate job builds the Python package and runs two checks on PRs, pushes to `main` and manual runs. Open the Actions summary from the PR comment for the results.
 
 1. **Model security.** Verify the official YOLOX-S SHA-256 before parsing it. [ModelAudit](https://github.com/promptfoo/modelaudit) must complete its ONNX scan without findings before inference can start. Scanning covers this model file only.
 2. **Model behavior.** Run the installed wheel on all 12 frames of [ducks.mp4](tests/video/fixtures/detection/ducks.mp4). Compare the 24 bird predictions in score order with the baseline for [Linux x86-64](tests/video/fixtures/detection/yolox-s/ducks/linux-x86_64.jsonl) or [Apple silicon](tests/video/fixtures/detection/yolox-s/ducks/macos-arm64.jsonl). Require the same classes and counts, no gaps, at most one pixel of movement per box edge and 0.005 confidence difference.
@@ -149,7 +156,18 @@ The example mounts both inputs read-only and writes `run.json` and `frames.jsonl
 
 ### What CI delivers
 
-- **Each PR** runs Ruff alongside Docker tests, branch coverage and the saved replay. [Trivy](https://github.com/aquasecurity/trivy) blocks the runtime image on high or critical findings with fixes available. After the separate model scan, fresh inference runs in the runtime image with networking off. To repeat that inspection locally, add `--image bop-video:local` to the [inspection command](#ml-inspection-and-video-wheel).
+- **Each PR** tests the proposed merge with `main`. The **PR Quality Gate** requires success from all five jobs below. A failure, cancellation or skipped prerequisite prevents a pass. The preview comment is informational.
+
+| Job | What it checks |
+| --- | --- |
+| Ruff and actionlint | Python errors, complexity, formatting and workflow definitions |
+| mypy | Types in video code and tests |
+| pip-audit | Resolved runtime, development and quality dependencies |
+| Frame reader and detection | Docker tests, branch coverage report and saved replay |
+| ML inspection and video wheel | Runtime build, [Trivy](https://github.com/aquasecurity/trivy) scan for fixable high or critical vulnerabilities, model scan and offline inference |
+
+To repeat fresh inference locally, add `--image bop-video:local` to the [inspection command](#ml-inspection-and-video-wheel).
+
 - **Successful pushes to main** keep the exact wheel from the runtime image in Actions artifacts for 30 days. Install the extracted wheel with `python -m pip install path/to/file.whl`. A separate job checks the image ID and publishes `ghcr.io/louisbove84/birds-of-play-video:sha-<full-commit-sha>`. Find the full image name in the Actions summary.
 - **PRs and manual runs** do not publish packages. Delivery stops at the registry. Deployment and model promotion still require owner approval.
 

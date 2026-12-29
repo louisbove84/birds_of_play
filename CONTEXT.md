@@ -23,6 +23,6 @@ The [offline baseline](README.md#detect-and-replay) runs YOLOX-S and redraws box
 
 ## Next review
 
-[Docker delivery](README.md#what-ci-delivers) in [#53](https://github.com/louisbove84/birds_of_play/issues/53) runs [fresh inference](README.md#ml-inspection-and-video-wheel) in a Linux x86-64 runtime on a public clip. The PR preview shows saved predictions. Verify the first image and wheel on `main` before #29. Deployment remains undecided.
+The [first Docker delivery](https://github.com/louisbove84/birds_of_play/actions/runs/52601405778) published a Linux x86-64 image and matching wheel. The PR preview shows saved predictions. [Fresh inference](README.md#ml-inspection-and-video-wheel) checks repeatability separately. See [#55](https://github.com/louisbove84/birds_of_play/issues/55) for [quality gate](README.md#what-ci-delivers) enforcement. Deployment remains undecided.
 
 For [#29](https://github.com/louisbove84/birds_of_play/issues/29), agree on the classes and scoring rules, then independently label a fresh sample before viewing predictions. Include empty scenes, stationary subjects and overlapping objects. Compare the saved log and overlay with the original frames. The owner decides whether to improve detection or start [our tracker in #30](https://github.com/louisbove84/birds_of_play/issues/30).
