@@ -24,7 +24,7 @@ jobs:
           python-version: "3.13"
       - name: Check Python errors and complex functions
         run: |
-          python -m pip install --only-binary=:all: -r tests/video/requirements-quality.txt
+          python -m pip install --only-binary=:all: '.[dev]'
           ruff check --output-format=github video tests/video
 
   video:
@@ -40,46 +40,13 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: |
-            video/requirements.txt
-            tests/video/requirements-quality.txt
+          cache-dependency-path: pyproject.toml
       - name: Fetch only the two review fixtures
         run: git lfs pull --include="tests/video/fixtures/frames/numbered.mp4,tests/video/fixtures/detection/ducks.mp4"
-      - name: Install video dependencies
-        run: 'python -m pip install --only-binary=:all: -r video/requirements.txt -r tests/video/requirements-quality.txt'
-      - name: Test offline video with branch coverage
-        run: |
-          python - <<'PY'
-          import json
-          import os
-          from pathlib import Path
-          import unittest
-
-          import coverage
-
-          measured = coverage.Coverage(branch=True, source=["video"], data_file=None)
-          with measured.collect():
-              suite = unittest.defaultTestLoader.discover("tests/video")
-              result = unittest.TextTestRunner(verbosity=2).run(suite)
-          passed = result.testsRun > len(result.skipped) and result.wasSuccessful()
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              print("## Offline video tests", file=summary)
-              print("Passed" if passed else "Failed", file=summary)
-              print(f"\n{result.testsRun} tests · {len(result.failures)} failures · "
-                    f"{len(result.errors)} errors · {len(result.skipped)} skipped", file=summary)
-              print("\nSynthetic clip and controlled predictions. No model weights required.", file=summary)
-              if passed or measured.get_data().measured_files():
-                  report = Path(os.environ["RUNNER_TEMP"]) / "video-coverage.json"
-                  measured.json_report(outfile=str(report))
-                  totals = json.loads(report.read_text())["totals"]
-                  print("\n### Video branch coverage\n", file=summary)
-                  print(f"{totals['covered_branches']} of {totals['num_branches']} "
-                        "branch exits covered by unit tests.\n", file=summary)
-                  measured.report(file=summary, output_format="markdown", show_missing=True)
-                  print("\nBrPart counts partial branches. "
-                        "Cover combines statements and branches. No minimum is enforced.", file=summary)
-          raise SystemExit(0 if passed else 1)
-          PY
+      - name: Install project and development tools
+        run: "python -m pip install --only-binary=:all: '.[dev]'"
+      - name: Test offline video on synthetic inputs
+        run: python -m tests.video.run_with_coverage
       - name: Rebuild and compare the saved detection replay
         id: preview
         run: python -m tests.video.preview

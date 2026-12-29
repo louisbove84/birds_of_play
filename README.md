@@ -16,13 +16,15 @@ Birds of Play is a local-first computer vision project. The goal is to follow mu
 
 ## Read recorded frames
 
-Use Python 3.13 and Git LFS. From the repository root on macOS or Linux run
+Use Python 3.13 and Git LFS. [pyproject.toml](pyproject.toml) defines the Python package, dependencies and tool settings. Use `python -m pip install .` for the application alone. For development, the editable install below includes Ruff and coverage.py and picks up source edits without reinstalling.
+
+From the repository root on macOS or Linux run
 
 ```sh
 git lfs pull --include="tests/video/fixtures/frames/numbered.mp4,tests/video/fixtures/detection/ducks.mp4"
 python3.13 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r video/requirements.txt
+python -m pip install -e ".[dev]"
 python -m video.frames tests/video/fixtures/frames/numbered.mp4 --source synthetic --sequence numbered
 python -m unittest discover -s tests/video -v
 ```
@@ -34,15 +36,11 @@ Expect ten records numbered 0–9, 200 ms apart. Keep each source and sequence p
 With the video environment above, run the same lint rules and measure the unit tests locally.
 
 ```sh
-python -m pip install -r tests/video/requirements-quality.txt
 ruff check video tests/video
-mkdir -p build
-export COVERAGE_FILE=build/.coverage
-python -m coverage run --branch --source=video -m unittest discover -s tests/video -v
-python -m coverage report -m
+python -m tests.video.run_with_coverage
 ```
 
-The [video workflow](.github/workflows/video-tests.yml) reports Ruff findings separately. [Ruff](ruff.toml) checks Python errors and flags functions with a McCabe complexity score above 10 (C901). The Actions summary shows missing lines and branch exits for `video/`. The overall percentage combines statements and branches. Use the missing paths to choose worthwhile tests. There is no coverage threshold.
+The [video workflow](.github/workflows/video-tests.yml) reports Ruff findings separately. [Ruff](pyproject.toml) checks Python errors and flags functions with a McCabe complexity score above 10 (C901). The Actions summary shows missing lines and branch exits for `video/`. The overall percentage combines statements and branches. Use the missing paths to choose worthwhile tests. There is no coverage threshold.
 
 ## Detect and replay
 

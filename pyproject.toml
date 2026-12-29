@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools==84.2.1", "setuptools-scm==10.3.4"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "birds-of-play-video"
+requires-python = ">=3.13"
+dynamic = ["version"]
+dependencies = [
+    "av==19.1.0",
+    "Pillow==13.0.0",
+    "numpy==2.5.5",
+    "onnxruntime==1.32.0",
+]
+
+[project.optional-dependencies]
+dev = ["coverage==7.18.1", "ruff==0.17.8"]
+
+# Install separately so the scanner never changes the video runtime.
+[dependency-groups]
+scanner = ["modelaudit[onnx]==0.3.3", "onnx==1.24.0"]
+
+[tool.setuptools]
+packages = ["video"]
+include-package-data = false
+
+[tool.setuptools_scm]
+fallback_version = "0.0.dev0"
+
+[tool.ruff]
+target-version = "py313"
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "C901"]
+
+[tool.coverage.run]
+branch = true
+source = ["video"]
+data_file = "build/.coverage"
+
+[tool.coverage.report]
+show_missing = true
