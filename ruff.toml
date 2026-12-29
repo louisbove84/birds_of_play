@@ -1,0 +1,5 @@
+target-version = "py313"
+
+[lint]
+# Python errors, Pyflakes and McCabe complexity for the active pipeline.
+select = ["E4", "E7", "E9", "F", "C901"]

@@ -29,6 +29,21 @@ python -m unittest discover -s tests/video -v
 
 Expect ten records numbered 0–9, 200 ms apart. Keep each source and sequence pair tied to one unchanged recording. The reader preserves media timestamps when available. A reported decode failure has a reason. The reader cannot reconstruct frames lost before recording or silently omitted by the decoder.
 
+### Check Python quality
+
+With the video environment above, run the same lint rules and measure the unit tests locally.
+
+```sh
+python -m pip install -r tests/video/requirements-quality.txt
+ruff check video tests/video
+mkdir -p build
+export COVERAGE_FILE=build/.coverage
+python -m coverage run --branch --source=video -m unittest discover -s tests/video -v
+python -m coverage report -m
+```
+
+The [video workflow](.github/workflows/video-tests.yml) reports Ruff findings separately. [Ruff](ruff.toml) checks Python errors and flags functions with a McCabe complexity score above 10 (C901). The Actions summary shows missing lines and branch exits for `video/`. The overall percentage combines statements and branches. Use the missing paths to choose worthwhile tests. There is no coverage threshold.
+
 ## Detect and replay
 
 After the setup above, download the [official YOLOX-S ONNX weights](https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx) once. Keep the model, clip and results in the ignored `build/` directory. These commands use the public [Ducks.ogv](https://commons.wikimedia.org/wiki/File:Ducks.ogv) sample by Tvabutzku1234 (CC0).
