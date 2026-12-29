@@ -91,6 +91,28 @@ The [fixture](tests/video/fixtures/detection/) pairs every twelfth source frame 
 
 GitHub requires **Frame reader and detection** before merging into `main`. The [workflow](.github/workflows/video-tests.yml) checks frame order, source references, gaps and replay of saved predictions. Run the [video tests](#read-recorded-frames) locally with Python 3.13. The suite uses controlled inputs and needs no model weights.
 
+### ML inspection and video wheel
+
+After the required check passes, a separate job builds the Python package and runs two checks on PRs, pushes to `main` and manual runs. Open the Actions summary from the PR comment for the results.
+
+1. **Model security.** Verify the official YOLOX-S SHA-256 before parsing it. [ModelAudit](https://github.com/promptfoo/modelaudit) must complete its ONNX scan without findings before inference can start. Scanning covers this model file only.
+2. **Model behavior.** Run the installed wheel on all 12 frames of [ducks.mp4](tests/video/fixtures/detection/ducks.mp4). Compare the 24 bird predictions in score order with the [MP4 baseline](tests/video/fixtures/detection/yolox-s.jsonl). Require the same classes and counts, no gaps, at most one pixel of movement per box edge and 0.005 confidence difference.
+
+The baseline comes from CPU inference on the exact MP4 with the default YOLOX-S settings and `--classes bird`. Its frame indices start at zero. The GIF uses the original recording's log, which differs in box count at source frames 720 and 768. Review any baseline change explicitly. Neither set of predictions measures accuracy against human labels.
+
+To reproduce the inspection, use a clean Python 3.13 environment with the [downloaded model](#detect-and-replay) and Git LFS. Use an empty wheel directory.
+
+```sh
+git lfs pull --include="tests/video/fixtures/detection/ducks.mp4"
+python -m pip wheel . --no-deps --wheel-dir build/dist
+python -m pip install --only-binary=:all: build/dist/*.whl
+python -m venv build/scanner
+build/scanner/bin/python -m pip install --only-binary=:all: 'modelaudit[onnx]==0.3.3' 'onnx==1.24.0'
+python -I tests/video/inspect_model.py build/yolox_s.onnx build/scanner/bin/modelaudit
+```
+
+On a successful **push to main**, the Actions run keeps the tested wheel for 30 days under **Artifacts**. The filename includes the run number and commit. Unzip the download and install the wheel with `python -m pip install path/to/file.whl`. It contains the video code and package metadata only. Publishing, deployment and model promotion remain manual.
+
 ## Contributing
 
 Follow the [scope check](AGENTS.md#check-scope-on-every-task) for every change. Use [PLAN.md](PLAN.md) for sequence, [ARCHITECTURE.md](ARCHITECTURE.md) for responsibilities and [DATA.md](DATA.md) for evidence. Agree on any changes to those decisions before implementation.

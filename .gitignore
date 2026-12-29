@@ -76,3 +76,6 @@ test/vid/*.mp4
 test/vid/*.mov
 src/unsupervised_ml/*.pth
 src/unsupervised_ml/*.pt
+
+# Python wheel metadata
+*.egg-info/
