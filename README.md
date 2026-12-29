@@ -19,11 +19,11 @@ Birds of Play is a local-first computer vision project. The goal is to follow mu
 Use Python 3.13 and Git LFS. From the repository root on macOS or Linux run
 
 ```sh
-git lfs pull --include="tests/video/fixtures/numbered.mp4"
+git lfs pull --include="tests/video/fixtures/frames/numbered.mp4,tests/video/fixtures/detection/ducks.mp4"
 python3.13 -m venv .venv
 source .venv/bin/activate
 python -m pip install -r video/requirements.txt
-python -m video.frames tests/video/fixtures/numbered.mp4 --source synthetic --sequence numbered
+python -m video.frames tests/video/fixtures/frames/numbered.mp4 --source synthetic --sequence numbered
 python -m unittest discover -s tests/video -v
 ```
 
@@ -42,11 +42,50 @@ python -m video.render build/Ducks.ogv build/ducks build/annotated.mp4
 python -m video.render build/Ducks.ogv build/ducks build/frame840.png --frame 840
 ```
 
-- **Detect** — Omit `--classes` to keep all supported COCO classes. Defaults are `--confidence 0.25` and `--nms 0.45` for same-class overlap suppression. A different detector can implement the [adapter interface](video/detect.py). The current CLI loads YOLOX-S.
+- **Detect** — Omit `--classes` to keep all supported classes. Defaults are `--confidence 0.25` and `--nms 0.45` for same-class overlap suppression.
 - **Inspect** — `run.json` records the source and model hashes, settings and frame counts. Each line of `frames.jsonl` links [predictions](DATA.md#detection-records) to a frame. An empty list means no selected boxes. A gap has a reason and null detections.
 - **Replay** — Rendering needs only the unchanged clip and log. The silent MP4 requires fixed dimensions and increasing media times. Use a PNG for a single frame with unknown time. Choose new output names for each run to preserve prior results.
 
-See [three example frames](tests/video/fixtures/overlay.jpg) alongside the saved predictions. The bottom row illustrates a false detection.
+See [three example frames](docs/assets/detection/overlay.jpg) alongside the saved predictions. The bottom row illustrates a false detection.
+
+### Choose a detector
+
+The model path selects the **weights**. The `--detector` option selects the **adapter** that reads them. Run `python -m video.detect --help` to see installed choices. Omitting the option uses `yolox`, the built-in adapter for raw YOLOX-S 640 ONNX output with COCO class order.
+
+```sh
+python -m video.detect build/clip.mp4 build/yolox_s.onnx build/review \
+  --source local --sequence clip --detector yolox \
+  --classes person dog car truck bus motorcycle bicycle
+```
+
+For compatible retrained weights, change the model path and use a fresh output directory. A different class order or output format needs a matching adapter. Check `detector.adapter` and model settings in `run.json` before comparing runs.
+
+The [selection example](docs/assets/detection/adapter-selection.png) compares the default and explicit YOLOX commands on the same excerpt. A test adapter supplies synthetic results, including one forced failure.
+
+<details>
+<summary>Register another detector</summary>
+
+Install only trusted packages in the active environment. An adapter package advertises a unique name in its `pyproject.toml`. The name `yolox` is reserved.
+
+```toml
+[project.entry-points."birds_of_play.detectors"]
+example = "my_detector:load"
+```
+
+With that example package installed, `--detector example` calls `load(model_path, classes=..., confidence=..., nms=...)` once. The factory returns a [Detector](video/detect.py) with two members.
+
+- `settings` is a JSON-compatible dictionary with the model revision, preprocessing, classes and thresholds.
+- `predict(image)` receives a PIL image. Return a list of [detections](DATA.md#detection-records) with class, confidence and source-pixel boxes. Return `[]` for no matches. Raise an exception for a failed frame so replay shows a gap.
+
+</details>
+
+### Review a video change
+
+Look for the [preview GIF](docs/assets/detection/replay.gif) in the GitHub Actions comment on a project PR. The left bird loses its box at frame 780. At 840, a patch of ground gets a box. These are known errors in [saved predictions](https://github.com/louisbove84/birds_of_play/issues/29#issuecomment-8135912997). The check verifies replay and rendering. Evaluating a detector requires a separate run with independently reviewed labels.
+
+After setup, run `python -m tests.video.preview` to rebuild the loop and compare it with the reference. Inspect `build/video-review/` for the GIF, the full-frame comparison and the prediction log. Only these three files go into the 30-day Actions artifact.
+
+The [fixture](tests/video/fixtures/detection/) pairs every twelfth source frame from 720 through 852 of the public Ducks clip with its original YOLOX-S log entry. The 640 × 480 excerpt plays at 3 fps. The cropped GIF pauses on three examples. Frame numbers and timestamps in the log refer to the original recording.
 
 ## Required video check
 

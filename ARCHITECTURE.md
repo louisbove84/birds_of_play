@@ -35,7 +35,7 @@ flowchart TD
     tracking -.-> behavior
 ```
 
-[Open the diagram as an image](docs/tracking-architecture.png)
+[Open the diagram as an image](docs/assets/architecture/tracking-architecture.png)
 
 Follow the solid arrows to track an object. Re-identification (Re-ID) checks whether it has appeared before. The dotted arrows show two independent uses of tracks. Approved models from part 5 feed back into detection and recognition.
 

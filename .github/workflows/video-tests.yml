@@ -17,14 +17,15 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
           cache: pip
           cache-dependency-path: video/requirements.txt
-      - name: Fetch the synthetic clip
-        run: git lfs pull --include="tests/video/fixtures/numbered.mp4"
+      - name: Fetch only the two review fixtures
+        run: git lfs pull --include="tests/video/fixtures/frames/numbered.mp4,tests/video/fixtures/detection/ducks.mp4"
       - name: Install video dependencies
         run: 'python -m pip install --only-binary=:all: -r video/requirements.txt'
       - name: Test offline video on synthetic inputs
@@ -44,3 +45,64 @@ jobs:
               print("\nSynthetic clip and controlled predictions. No model weights required.", file=summary)
           raise SystemExit(0 if passed else 1)
           PY
+      - name: Rebuild and compare the saved detection replay
+        id: preview
+        run: python -m tests.video.preview
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() && steps.preview.outcome != 'skipped' }}
+        with:
+          name: video-review-${{ github.run_attempt }}
+          retention-days: 30
+          if-no-files-found: error
+          path: |
+            build/video-review/replay.gif
+            build/video-review/comparison.png
+            build/video-review/predictions.jsonl
+
+  report:
+    name: Update the PR preview
+    needs: video
+    if: >-
+      ${{ !cancelled() && github.event_name == 'pull_request' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      pull-requests: write
+    concurrency: video-preview-${{ github.event.pull_request.number }}
+    steps:
+      # No checkout or artifact execution in the job with comment permissions.
+      - name: Show one preview for the current revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          STATUS: ${{ needs.video.result }}
+        run: |
+          current=$(gh api "repos/$GH_REPO/pulls/$PR" --jq .head.sha)
+          if [[ "$current" != "$SHA" ]]; then
+            exit 0
+          fi
+          run="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
+          marker="<!-- video-review -->"
+          if [[ "$STATUS" == success ]]; then
+            body="**Video tests passed · [${SHA:0:7}]($run)**
+
+          ![Recorded detections on a public clip](https://raw.githubusercontent.com/$GH_REPO/$SHA/docs/assets/detection/replay.gif)
+
+          Watch the missed bird at 780 and the extra box at 840. CI verified this loop against a fresh replay of saved YOLOX-S predictions. No new inference."
+          else
+            body="**Video check $STATUS · [${SHA:0:7}]($run)** — Review the run before relying on the preview."
+          fi
+          id=$(gh api --paginate "repos/$GH_REPO/issues/$PR/comments" \
+            --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- video-review -->"))) | .id')
+          target="issues/$PR/comments"
+          method=POST
+          if [[ "$id" =~ ^[0-9]+$ ]]; then
+            target="issues/comments/$id"
+            method=PATCH
+          fi
+          gh api -X "$method" "repos/$GH_REPO/$target" --silent -f body="$marker
+          $body"

@@ -19,7 +19,7 @@
 
 ## Visual proof
 
-<!-- Attach or link the actual screenshot or short video. Caption it with the tested commit, what to look for and whether the input is synthetic. -->
+<!-- Show one phone-sized inline image or GIF. Name the commit, input, what to watch for and any limitations. Link the Actions preview when it demonstrates this change. Distinguish replay from fresh inference. -->
 
 ## How verified
 
