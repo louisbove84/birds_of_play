@@ -23,6 +23,8 @@ class YoloXSDucksTests(unittest.TestCase):
             patch.object(ducks, "scan_onnx", side_effect=ValueError("failed scan")),
             patch.object(ducks.subprocess, "run") as run,
         ):
-            with self.assertRaisesRegex(ValueError, "failed scan"):
-                ducks.inspect_yolox_s_ducks(Path("model.onnx"), "modelaudit", Path("."))
-            run.assert_not_called()
+            for image in (None, "local:test"):
+                with self.subTest(image=image):
+                    with self.assertRaisesRegex(ValueError, "failed scan"):
+                        ducks.inspect_yolox_s_ducks(Path("model.onnx"), "modelaudit", Path("."), image)
+                    run.assert_not_called()

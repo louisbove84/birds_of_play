@@ -36,16 +36,36 @@ def report(message):
             print(message, end="\n\n", file=summary)
 
 
-def inspect_yolox_s_ducks(model, scanner, work):
-    baseline_path = ducks_baseline(platform.system(), platform.machine())
+def run_detector(model, output, image):
+    clip = FIXTURE / "ducks.mp4"
+    command = [sys.executable]
+    if image:
+        command = [
+            "docker", "run", "--rm", "--pull=never", "--platform", "linux/amd64",
+            "--network=none", "--read-only", "--tmpfs", "/tmp",
+            "--user", f"{os.getuid()}:{os.getgid()}",
+            "--mount", f"type=bind,src={clip.resolve()},dst=/clip.mp4,readonly",
+            "--mount", f"type=bind,src={model.resolve()},dst=/model.onnx,readonly",
+            "--mount", f"type=bind,src={output.parent.resolve()},dst=/results",
+            image, "python",
+        ]
+        clip, model, output = "/clip.mp4", "/model.onnx", f"/results/{output.name}"
+    # Isolated mode keeps the source checkout off the installed detector's path.
+    subprocess.run([*command, "-I", "-m", "video.detect", clip, model, output,
+                    "--detector", "yolox", "--source", "commons", "--sequence", "ducks",
+                    "--classes", "bird"], check=True)
+
+
+def inspect_yolox_s_ducks(model, scanner, work, image=None):
+    target = ("Linux", "x86_64") if image else (platform.system(), platform.machine())
+    baseline_path = ducks_baseline(*target)
     checks = scan_onnx(model, scanner, work / "scan.json", MODEL_SHA)
     report(f"**Security** · {checks} ModelAudit checks passed, "
            f"no findings. YOLOX-S SHA-256 `{MODEL_SHA}`")
-    output = work / "fresh"
-    # Isolated mode keeps the source checkout off the installed detector's path.
-    subprocess.run([sys.executable, "-I", "-m", "video.detect", FIXTURE / "ducks.mp4",
-                    model, output, "--detector", "yolox", "--source", "commons", "--sequence", "ducks",
-                    "--classes", "bird"], check=True)
+    results = work / "results"
+    results.mkdir()
+    output = results / "fresh"
+    run_detector(model, output, image)
     run = json.loads((output / "run.json").read_text())
     if (run["source_sha256"] != CLIP_SHA or run["detector"]["weights_sha256"] != MODEL_SHA
             or run["frames"] != FRAMES or run["gaps"] != 0):
@@ -63,6 +83,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("model", type=Path)
     parser.add_argument("scanner", type=Path)
+    parser.add_argument("--image", help="Run the installed detector in a local Linux x86-64 image")
     args = parser.parse_args()
     with TemporaryDirectory() as temp:
-        inspect_yolox_s_ducks(args.model, args.scanner, Path(temp))
+        inspect_yolox_s_ducks(args.model, args.scanner, Path(temp), args.image)

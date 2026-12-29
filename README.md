@@ -126,7 +126,32 @@ build/scanner/bin/python -m pip install --only-binary=:all: --group scanner
 python -m tests.video.yolox_s_ducks build/yolox_s.onnx build/scanner/bin/modelaudit
 ```
 
-On a successful **push to main**, the Actions run keeps the tested wheel for 30 days under **Artifacts**. The filename includes the run number and commit. Unzip the download and install the wheel with `python -m pip install path/to/file.whl`. It contains the video code and package metadata only. Publishing, deployment and model promotion remain manual.
+### Run the video pipeline in Docker
+
+The [Dockerfile](Dockerfile) builds a Linux x86-64 CPU image. It includes the video package and its runtime dependencies. Supply the recording and model at run time. On Apple silicon, Docker needs x86-64 emulation. The container uses the Linux reference even on a Mac.
+
+From the repository root, use Git LFS and the [downloaded weights](#detect-and-replay). Start with an empty output directory.
+
+```sh
+git lfs pull --include="tests/video/fixtures/detection/ducks.mp4"
+docker build --platform linux/amd64 --target runtime -t bop-video:local .
+mkdir -p build/docker-output
+docker run --rm --platform linux/amd64 --network none --read-only --tmpfs /tmp \
+  --user "$(id -u):$(id -g)" \
+  -v "$PWD/tests/video/fixtures/detection/ducks.mp4:/clip.mp4:ro" \
+  -v "$PWD/build/yolox_s.onnx:/model.onnx:ro" \
+  -v "$PWD/build/docker-output:/results" \
+  bop-video:local python -I -m video.detect /clip.mp4 /model.onnx /results/ducks \
+  --source commons --sequence ducks --classes bird
+```
+
+The example mounts both inputs read-only and writes `run.json` and `frames.jsonl` to `build/docker-output/ducks/`. Expect 12 frames and zero gaps. To render frame zero, repeat the same Docker command with everything after `bop-video:local` replaced by `python -I -m video.render /clip.mp4 /results/ducks /results/first.png --frame 0`.
+
+### What CI delivers
+
+- **Each PR** runs Ruff alongside Docker tests, branch coverage and the saved replay. [Trivy](https://github.com/aquasecurity/trivy) blocks the runtime image on high or critical findings with fixes available. After the separate model scan, fresh inference runs in the runtime image with networking off. To repeat that inspection locally, add `--image bop-video:local` to the [inspection command](#ml-inspection-and-video-wheel).
+- **Successful pushes to main** keep the exact wheel from the runtime image in Actions artifacts for 30 days. Install the extracted wheel with `python -m pip install path/to/file.whl`. A separate job checks the image ID and publishes `ghcr.io/louisbove84/birds-of-play-video:sha-<full-commit-sha>`. Find the full image name in the Actions summary.
+- **PRs and manual runs** do not publish packages. Delivery stops at the registry. Deployment and model promotion still require owner approval.
 
 ## Contributing
 

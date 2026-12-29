@@ -36,22 +36,21 @@ jobs:
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
-          cache: pip
-          cache-dependency-path: pyproject.toml
       - name: Fetch only the two review fixtures
         run: git lfs pull --include="tests/video/fixtures/frames/numbered.mp4,tests/video/fixtures/detection/ducks.mp4"
-      - name: Install project and development tools
-        run: "python -m pip install --only-binary=:all: '.[dev]'"
-      - name: Test offline video on synthetic inputs
-        run: python -m tests.video.run_with_coverage
-      - name: Rebuild and compare the saved detection replay
-        id: preview
-        run: python -m tests.video.preview
+      - name: Test offline video and compare the saved replay in Docker
+        run: |
+          docker build --platform linux/amd64 --target test -t bop-video:test .
+          mkdir -p build
+          touch build/summary.md
+          trap 'cat build/summary.md >> "$GITHUB_STEP_SUMMARY"' EXIT
+          docker run --rm --network none --read-only --tmpfs /tmp --user "$(id -u):$(id -g)" \
+            -v "$PWD/tests/video:/work/tests/video:ro" \
+            -v "$PWD/docs/assets/detection/replay.gif:/work/docs/assets/detection/replay.gif:ro" \
+            -v "$PWD/build:/work/build" -e GITHUB_STEP_SUMMARY=/work/build/summary.md \
+            bop-video:test sh -ec 'python -m tests.video.run_with_coverage; python -m tests.video.preview'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        if: ${{ !cancelled() && steps.preview.outcome != 'skipped' }}
+        if: ${{ !cancelled() && hashFiles('build/video-review/replay.gif') != '' }}
         with:
           name: video-review-${{ github.run_attempt }}
           retention-days: 30
@@ -63,7 +62,10 @@ jobs:
 
   inspect:
     name: ML inspection and video wheel
-    needs: video
+    needs: [lint, video]
+    outputs:
+      archive: ${{ steps.archive.outputs.artifact-id }}
+      image_id: ${{ steps.runtime.outputs.image_id }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
@@ -74,14 +76,28 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - name: Build and install the review wheel
+      - name: Build the runtime and extract its installed wheel
+        id: runtime
         run: |
-          revision=$(git rev-parse --short=12 HEAD)
-          export SETUPTOOLS_SCM_PRETEND_VERSION_FOR_BIRDS_OF_PLAY_VIDEO="0.0.dev${GITHUB_RUN_NUMBER}+g$revision"
-          python -m pip wheel . --no-deps --wheel-dir build/dist
-          python -m pip install --only-binary=:all: build/dist/*.whl
-          python -m pip check
+          revision=$(git rev-parse HEAD)
+          docker build --platform linux/amd64 --target runtime -t bop-video:ci \
+            --build-arg VERSION="0.0.dev${GITHUB_RUN_NUMBER}+g${revision:0:12}" \
+            --label "org.opencontainers.image.revision=$revision" .
+          docker run --rm --network none --read-only bop-video:ci sh -ec 'test "$(id -u)" != 0'
+          echo "image_id=$(docker image inspect --format '{{.Id}}' bop-video:ci)" >> "$GITHUB_OUTPUT"
+          docker save -o "$RUNNER_TEMP/runtime.tar" bop-video:ci
+          mkdir -p build/dist
+          container=$(docker create bop-video:ci)
+          docker cp "$container:/opt/wheels/." build/dist/
+          docker rm "$container"
           sha256sum build/dist/*.whl >> "$GITHUB_STEP_SUMMARY"
+      - name: Block fixable high and critical vulnerabilities with Trivy
+        run: |
+          docker run --rm -v "$RUNNER_TEMP/runtime.tar:/image.tar:ro" \
+            aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+            image --input /image.tar --scanners vuln --no-progress \
+            --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1
+          echo "Trivy found no fixable high or critical vulnerabilities." >> "$GITHUB_STEP_SUMMARY"
       - name: Install ModelAudit separately from the video runtime
         run: |
           python -m venv build/scanner
@@ -92,7 +108,7 @@ jobs:
           curl --fail --silent --show-error --location --proto '=https' --retry 3 --max-time 120 \
             --output build/yolox_s.onnx https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx
       - name: Scan YOLOX-S and compare fresh Ducks predictions
-        run: python -m tests.video.yolox_s_ducks build/yolox_s.onnx build/scanner/bin/modelaudit
+        run: python -m tests.video.yolox_s_ducks build/yolox_s.onnx build/scanner/bin/modelaudit --image bop-video:ci
       - name: Deliver the tested wheel on main
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -101,6 +117,45 @@ jobs:
           path: build/dist/*.whl
           if-no-files-found: error
           retention-days: 30
+      - name: Pass the scanned image to the publisher
+        id: archive
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: runtime-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/runtime.tar
+          retention-days: 1
+          compression-level: 0
+          if-no-files-found: error
+
+  publish:
+    name: Publish the tested video image to GHCR
+    needs: inspect
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      packages: write
+    steps:
+      # No checkout, build or container execution with registry write access.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          artifact-ids: ${{ needs.inspect.outputs.archive }}
+          merge-multiple: true
+          path: ${{ runner.temp }}/delivery
+      - name: Verify image identity and push the commit tag
+        env:
+          EXPECTED_ID: ${{ needs.inspect.outputs.image_id }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          docker load -i "$RUNNER_TEMP/delivery/runtime.tar"
+          test "$(docker image inspect --format '{{.Id}}' bop-video:ci)" = "$EXPECTED_ID"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/birds-of-play-video:sha-$GITHUB_SHA"
+          docker tag "$EXPECTED_ID" "$image"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          trap 'docker logout ghcr.io' EXIT
+          docker push "$image"
+          echo "Published \`$image\`" >> "$GITHUB_STEP_SUMMARY"
 
   report:
     name: Update the PR preview
@@ -134,7 +189,7 @@ jobs:
           if [[ "$STATUS" == success ]]; then
             body="**Saved replay passed · [${SHA:0:7}]($run)**
 
-          **[Model security and fresh inference]($run)** · $INSPECTION
+          **[Image scan, model security and fresh inference]($run)** · $INSPECTION
 
           ![Recorded detections on a public clip](https://raw.githubusercontent.com/$GH_REPO/$SHA/docs/assets/detection/replay.gif)
 
