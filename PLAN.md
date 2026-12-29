@@ -6,6 +6,8 @@ Every track should lead back to the observations that produced it. That lets us 
 
 ## Build first
 
+**First use case** — Detect vehicles, people and dogs in recorded street footage. Review each class separately, including different vehicle types. Keep the class selection configurable so the same pipeline can serve other applications.
+
 **Run one pretrained detector offline on a short recorded clip.** Check what the model sees in each frame, including objects that stop moving. Produce two outputs from the same predictions.
 
 1. **Annotated video** showing a bounding box, predicted class and confidence for each selected detection.
