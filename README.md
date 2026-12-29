@@ -4,7 +4,7 @@ Birds of Play is a local-first computer vision project. The goal is to follow mu
 
 **First milestone** — Run a pretrained detector on a recorded clip. Review the boxes, predicted classes and confidence scores in an annotated video alongside a matching frame log. [Review detection errors](ARCHITECTURE.md#detection-review) before starting tracking.
 
-**Working today** — Read a recording, [run a detector and replay the log](#detect-and-replay) locally. Tracking awaits detection review. The [motion example](#try-the-activity-example) remains separate.
+**Working today** — Read a recording, [run a detector and replay the log](#detect-and-replay) locally. Tracking awaits detection review.
 
 ## Start here
 
@@ -48,27 +48,9 @@ python -m video.render build/Ducks.ogv build/ducks build/frame840.png --frame 84
 
 See [three example frames](tests/video/fixtures/overlay.jpg) alongside the saved predictions. The bottom row illustrates a false detection.
 
-## Try the activity example
+## Required video check
 
-This legacy example is separate from the video pipeline. Its [CI workflow](.github/workflows/build-test.yml) still runs the required `replay` check.
-
-**Separate retirement plan** — Verify a replacement check on a PR and switch the required check before retiring the replay workflow. Remove the old script, test, fixture and related instructions together. Leave the archive untouched.
-
-<details>
-<summary>Run the existing motion timing check</summary>
-
-The existing desktop replay tests [optional motion grouping](DATA.md#worked-example) without a camera. It reads hit times and produces intervals. It does not take or save photos.
-
-Run these commands from the repository root with Python 3.10 or later. No extra packages are needed.
-
-```sh
-python3 tools/replay.py tests/fixtures/activity.json
-python3 -m unittest discover -s tests -v
-```
-
-Expect two events, **1,000–3,200 ms** and **6,200–6,500 ms**. These are motion intervals. The input contains no images or subject locations.
-
-</details>
+GitHub requires **Frame reader and detection** before merging into `main`. The [workflow](.github/workflows/video-tests.yml) checks frame order, source references, gaps and replay of saved predictions. Run the [video tests](#read-recorded-frames) locally with Python 3.13. The suite uses controlled inputs and needs no model weights.
 
 ## Contributing
 
