@@ -1,0 +1,6 @@
+# Only packaging metadata and application code enter the build context.
+**
+!pyproject.toml
+!video/
+video/**
+!video/*.py
