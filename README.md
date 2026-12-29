@@ -109,7 +109,7 @@ The [fixture](tests/video/fixtures/detection/) pairs every twelfth source frame 
 
 ## Required video check
 
-GitHub requires **Frame reader and detection** before merging into `main`. The [workflow](.github/workflows/video-tests.yml) checks frame order, source references, gaps and replay of saved predictions. Run the [video tests](#read-recorded-frames) locally with Python 3.13. The suite uses controlled inputs and needs no model weights.
+**Frame reader and detection** is one of the five jobs in the [PR Quality Gate](#what-ci-delivers). It checks frame order, source references, gaps and replay of saved predictions. Run the [video tests](#read-recorded-frames) locally with Python 3.13. The suite uses controlled inputs and needs no model weights.
 
 ### ML inspection and video wheel
 

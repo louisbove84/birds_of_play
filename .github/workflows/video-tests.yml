@@ -64,6 +64,7 @@ jobs:
         run: |
           .venv/bin/python -m pip list --format freeze --exclude pip --exclude birds-of-play-video > deps.txt
           .venv/bin/pip-audit --strict --no-deps --disable-pip -r deps.txt -f json -o audit.json || status=$?
+          jq '.dependencies[] | select(.vulns | length > 0) | del(.vulns[].description)' audit.json
           # Only the unpatched Pillow ImageMath advisory is outside the video code path.
           # Fail closed on an incomplete report, another finding or an available fix.
           jq -e --argjson status "${status:-0}" '
