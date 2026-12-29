@@ -10,6 +10,23 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: Ruff video code and complexity
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Check Python errors and complex functions
+        run: |
+          python -m pip install --only-binary=:all: '.[dev]'
+          ruff check --output-format=github video tests/video
+
   video:
     name: Frame reader and detection
     runs-on: ubuntu-latest
@@ -29,22 +46,7 @@ jobs:
       - name: Install project and development tools
         run: "python -m pip install --only-binary=:all: '.[dev]'"
       - name: Test offline video on synthetic inputs
-        run: |
-          python - <<'PY'
-          import os
-          import unittest
-
-          suite = unittest.defaultTestLoader.discover("tests/video")
-          result = unittest.TextTestRunner(verbosity=2).run(suite)
-          passed = result.testsRun > len(result.skipped) and result.wasSuccessful()
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              print("## Offline video tests", file=summary)
-              print("Passed" if passed else "Failed", file=summary)
-              print(f"\n{result.testsRun} tests · {len(result.failures)} failures · "
-                    f"{len(result.errors)} errors · {len(result.skipped)} skipped", file=summary)
-              print("\nSynthetic clip and controlled predictions. No model weights required.", file=summary)
-          raise SystemExit(0 if passed else 1)
-          PY
+        run: python -m tests.video.run_with_coverage
       - name: Rebuild and compare the saved detection replay
         id: preview
         run: python -m tests.video.preview
