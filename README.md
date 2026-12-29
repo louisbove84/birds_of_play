@@ -96,7 +96,9 @@ GitHub requires **Frame reader and detection** before merging into `main`. The [
 After the required check passes, a separate job builds the Python package and runs two checks on PRs, pushes to `main` and manual runs. Open the Actions summary from the PR comment for the results.
 
 1. **Model security.** Verify the official YOLOX-S SHA-256 before parsing it. [ModelAudit](https://github.com/promptfoo/modelaudit) must complete its ONNX scan without findings before inference can start. Scanning covers this model file only.
-2. **Model behavior.** Run the installed wheel on all 12 frames of [ducks.mp4](tests/video/fixtures/detection/ducks.mp4). Compare the 24 bird predictions in score order with the baseline for [Linux x86-64](tests/video/fixtures/detection/yolox-s-linux-x86_64.jsonl) or [Apple silicon](tests/video/fixtures/detection/yolox-s-macos-arm64.jsonl). Require the same classes and counts, no gaps, at most one pixel of movement per box edge and 0.005 confidence difference.
+2. **Model behavior.** Run the installed wheel on all 12 frames of [ducks.mp4](tests/video/fixtures/detection/ducks.mp4). Compare the 24 bird predictions in score order with the baseline for [Linux x86-64](tests/video/fixtures/detection/yolox-s/ducks/linux-x86_64.jsonl) or [Apple silicon](tests/video/fixtures/detection/yolox-s/ducks/macos-arm64.jsonl). Require the same classes and counts, no gaps, at most one pixel of movement per box edge and 0.005 confidence difference.
+
+The [YOLOX-S Ducks check](tests/video/yolox_s_ducks.py) owns the clip, weights, class filter and tolerances. Another detector can reuse the [ONNX scan](tests/video/onnx_security.py) and [prediction comparison](tests/video/detection_regression.py) with its own inputs and references.
 
 The two platforms gave different scores and coordinates on the same MP4 with the default YOLOX-S CPU settings and `--classes bird`. Each baseline starts at frame zero. The GIF uses the original recording's log, which differs in box count at source frames 720 and 768. Review any baseline change explicitly. These predictions do not measure accuracy against human labels.
 
@@ -108,7 +110,7 @@ python -m pip wheel . --no-deps --wheel-dir build/dist
 python -m pip install --only-binary=:all: build/dist/*.whl
 python -m venv build/scanner
 build/scanner/bin/python -m pip install --only-binary=:all: 'modelaudit[onnx]==0.3.3' 'onnx==1.24.0'
-python -I tests/video/inspect_model.py build/yolox_s.onnx build/scanner/bin/modelaudit
+python -m tests.video.yolox_s_ducks build/yolox_s.onnx build/scanner/bin/modelaudit
 ```
 
 On a successful **push to main**, the Actions run keeps the tested wheel for 30 days under **Artifacts**. The filename includes the run number and commit. Unzip the download and install the wheel with `python -m pip install path/to/file.whl`. It contains the video code and package metadata only. Publishing, deployment and model promotion remain manual.

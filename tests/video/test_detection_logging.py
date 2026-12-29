@@ -13,9 +13,8 @@ import numpy as np
 from PIL import Image
 
 from video.detect import main, run
-from video.frames import Recording, Resize
+from video.frames import Recording
 from video.render import annotated, render
-from video.yolox import CLASSES, GRID, select
 
 CLIP = Recording(Path(__file__).parent / "fixtures/frames/numbered.mp4", "synthetic", "numbered")
 
@@ -172,21 +171,3 @@ class DetectionTests(unittest.TestCase):
             self.assertEqual(run(CLIP, self.detector, output)["gaps"], 2)
         rows = [json.loads(line) for line in (output / "frames.jsonl").read_text().splitlines()]
         self.assertEqual([row["detections"] for row in rows[:3]], [None, None, []])
-
-
-class YoloXTests(unittest.TestCase):
-    def test_raw_grid_class_filter_and_suppression(self):
-        rows = np.zeros((8400, 85), dtype=np.float32)
-        for i, name in enumerate(["car", "car", "bird", "bird"]):
-            x, y, stride = GRID[i]
-            rows[i, :2] = [10 - x, 10 - y]
-            rows[i, 2:4] = np.log(40 / stride)
-            rows[i, 4] = 0.5 if i != 3 else 0.1
-            rows[i, 5 + CLASSES.index(name)] = 0.9
-        scale = Resize((320, 240), (640, 480), 640)
-        result = select(rows, scale, CLASSES, 0.25, 0.45)
-        self.assertEqual([r["class"] for r in result], ["car", "bird"])
-        self.assertAlmostEqual(result[0]["confidence"], 0.45)
-        np.testing.assert_allclose(result[0]["box"], [30, 30, 50, 50])
-        self.assertEqual(select(rows, scale, ["bird"], 0.25, 0.45), result[1:])
-        self.assertEqual(select(rows, scale, CLASSES, 0.5, 0.45), [])
