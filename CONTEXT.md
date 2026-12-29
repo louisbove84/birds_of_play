@@ -1,6 +1,6 @@
 # Birds of Play · Project handoff
 
-**28 December 2026 · Stage 1 · Detect and log.** We chose [standalone MediaMTX](PLAN.md#camera-recording) for camera recording and playback. The repository currently processes video files offline. Camera integration is planned. Tracking awaits [detection review #29](https://github.com/louisbove84/birds_of_play/issues/29).
+**29 December 2026 · Stage 1 · Detect and log.** We chose [standalone MediaMTX](PLAN.md#camera-recording) for camera recording and playback. The repository currently processes video files offline. Camera integration is planned. Tracking awaits [detection review #29](https://github.com/louisbove84/birds_of_play/issues/29).
 
 ## Start a new session
 
@@ -22,5 +22,7 @@ The [offline baseline](README.md#detect-and-replay) runs YOLOX-S and redraws box
 - [#47](https://github.com/louisbove84/birds_of_play/issues/47) remains open. A short simulated run cannot establish real-camera reliability, detection accuracy or training readiness.
 
 ## Next review
+
+[ML inspection and package delivery](README.md#ml-inspection-and-video-wheel) in [#49](https://github.com/louisbove84/birds_of_play/issues/49) check the pinned model and repeatability on a public clip. The PR preview still shows saved predictions. Deployment remains undecided.
 
 For [#29](https://github.com/louisbove84/birds_of_play/issues/29), agree on the classes and scoring rules, then independently label a fresh sample before viewing predictions. Include empty scenes, stationary subjects and overlapping objects. Compare the saved log and overlay with the original frames. The owner decides whether to improve detection or start [our tracker in #30](https://github.com/louisbove84/birds_of_play/issues/30).

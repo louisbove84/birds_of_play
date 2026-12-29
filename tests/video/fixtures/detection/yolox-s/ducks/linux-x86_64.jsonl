@@ -1,0 +1,12 @@
+{"frame_index":0,"detections":[{"class":"bird","confidence":0.860144,"box":[159.245,146.099,309.797,257.336]},{"class":"bird","confidence":0.831217,"box":[442.075,150.794,509.49,260.398]},{"class":"bird","confidence":0.253397,"box":[138.45,304.161,205.561,339.73]}]}
+{"frame_index":1,"detections":[{"class":"bird","confidence":0.903258,"box":[165.975,149.185,317.317,255.497]},{"class":"bird","confidence":0.851141,"box":[446.984,148.813,511.88,258.951]}]}
+{"frame_index":2,"detections":[{"class":"bird","confidence":0.881647,"box":[147.615,146.878,305.672,248.807]},{"class":"bird","confidence":0.547098,"box":[446.079,148.523,516.815,267.977]}]}
+{"frame_index":3,"detections":[{"class":"bird","confidence":0.880671,"box":[138.953,151.795,304.456,243.01]}]}
+{"frame_index":4,"detections":[{"class":"bird","confidence":0.313963,"box":[134.645,180.386,291.876,259.634]}]}
+{"frame_index":5,"detections":[{"class":"bird","confidence":0.713755,"box":[455.834,141.529,523.024,249.041]}]}
+{"frame_index":6,"detections":[{"class":"bird","confidence":0.853909,"box":[121.324,159.756,282.352,242.523]},{"class":"bird","confidence":0.35123,"box":[462.771,144.455,527.531,247.012]}]}
+{"frame_index":7,"detections":[{"class":"bird","confidence":0.897892,"box":[118.656,150.221,267.32,254.173]},{"class":"bird","confidence":0.366708,"box":[465.707,136.435,534.425,247.291]}]}
+{"frame_index":8,"detections":[{"class":"bird","confidence":0.844562,"box":[120.331,150.015,279.079,250.003]},{"class":"bird","confidence":0.373147,"box":[478.283,138.301,550.234,252.896]}]}
+{"frame_index":9,"detections":[{"class":"bird","confidence":0.894589,"box":[129.586,146.719,269.34,245.728]},{"class":"bird","confidence":0.727852,"box":[494.313,146.718,560.066,254.227]}]}
+{"frame_index":10,"detections":[{"class":"bird","confidence":0.895258,"box":[127.24,150.769,277.834,249.953]},{"class":"bird","confidence":0.611436,"box":[509.237,151.762,582.684,266.068]},{"class":"bird","confidence":0.301292,"box":[206.234,299.741,268.189,333.534]}]}
+{"frame_index":11,"detections":[{"class":"bird","confidence":0.89966,"box":[132.069,151.612,277.475,250.333]},{"class":"bird","confidence":0.60421,"box":[228.193,312.113,278.043,336.714]},{"class":"bird","confidence":0.515853,"box":[520.278,161.261,588.483,267.066]}]}
