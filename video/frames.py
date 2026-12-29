@@ -40,15 +40,15 @@ class Resize:
         """Undo the actual integer resize. Edges are exclusive at right/bottom."""
         return tuple(
             max(0.0, min(limit, value * limit / scaled))
-            for value, limit, scaled in zip(box, self.original * 2, self.resized * 2,
-                                            strict=True)
+            for value, limit, scaled in zip(box, self.original * 2, self.resized * 2, strict=True)
         )
 
 
 def prepare(image: Image.Image, side: int) -> tuple[Image.Image, Resize]:
     if side <= 0:
         raise ValueError("Input size must be positive")
-    size = tuple(max(1, dimension * side // max(image.size)) for dimension in image.size)
+    longest = max(image.size)
+    size = (max(1, image.width * side // longest), max(1, image.height * side // longest))
     canvas = Image.new("RGB", (side, side), (114, 114, 114))
     canvas.paste(image.resize(size, Image.Resampling.BILINEAR))
     return canvas, Resize(image.size, size, side)
@@ -58,7 +58,7 @@ def _ordered(container, stream):
     # A packet error can arrive *before* earlier B-frames leave the decoder.
     # Queue only failures with known presentation times, never synthesize
     # missing frames from the nominal rate (which can vary within a clip).
-    pending = []
+    pending: list[Fraction] = []
     for packet in container.demux(stream):
         # Theora uses zero-byte packets to extend a still picture. Like
         # ffprobe, count decoded images only. Keep the final decoder flush.
@@ -107,9 +107,14 @@ class Recording:
             for index, (time, image, reason) in enumerate(_ordered(container, stream)):
                 if index == 0 and start is None:
                     start = time
-                width, height = image.size if image else (stream.codec_context.width, stream.codec_context.height)
-                ref = Reference(self.source_id, self.sequence_id, index,
-                                elapsed_ms(time, start), width, height)
+                width, height = (
+                    image.size
+                    if image
+                    else (stream.codec_context.width, stream.codec_context.height)
+                )
+                ref = Reference(
+                    self.source_id, self.sequence_id, index, elapsed_ms(time, start), width, height
+                )
                 yield Frame(ref, image, reason)
 
     def reopen(self, ref: Reference) -> Frame:

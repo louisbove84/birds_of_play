@@ -107,6 +107,9 @@ Use the matching installed skill from [engineering-skills](https://github.com/lo
 
 ## Project checks
 
+- **Before pushing video changes**, follow [Check Python quality](README.md#check-python-quality). Run Ruff lint and format checks, mypy and the relevant tests. Review dependency findings. Run actionlint when editing workflows. Keep runtime, quality and scanner dependencies separate.
+- **Before merging**, verify [PR Quality Gate](README.md#what-ci-delivers) on the proposed merge with current `main`. Check all five job results. A skipped, cancelled or failed prerequisite is a blocker. Report external check failures separately. Coverage is informational. The preview shows saved predictions and cannot establish model accuracy.
+- **When changing CI**, demonstrate a real failing case and a clean run. Keep the gate name stable. Require new checks only after the workflow reaches `main` and the owner authorizes the ruleset change. Never bypass protection or suppress a finding to make a run pass.
 - Use the [task template](.github/ISSUE_TEMPLATE/agent-task.md) for implementation issues and the [PR template](.github/PULL_REQUEST_TEMPLATE.md) for changes against `main`. Use conventional commit subjects of 50 characters or fewer.
 - For video changes, follow the [local setup](README.md#read-recorded-frames) and run `python -m unittest discover -s tests/video -v`. Verify that the suite ran tests and inspect any failures or skips.
 - For [burst storage](DATA.md#proposed-on-device-record), test missing photos and interrupted saves. Earlier completed bursts must remain readable.
@@ -174,7 +177,7 @@ For `agent-ready` or any unmet condition, post the result, what remains and the 
 
 - **Authority** — recheck the owner's `agent-finish` handoff and the entire diff against the approved scope. Use the rules on the base branch. A PR cannot grant itself permission.
 - **Proof** — every acceptance criterion passed and the [visual evidence](#show-the-result) opens for the exact revision tested.
-- **Checks** — for a PR, confirm **Frame reader and detection** and all other required and task-specific checks passed on the current head. Report any other failure. Escalate a failed check unless the owner has already confirmed it is unrelated and optional.
+- **Checks** — confirm **PR Quality Gate**, all required checks and task-specific checks passed on the current revision. Report any other failure. Escalate a failed check unless the owner has already confirmed it is unrelated and optional.
 - **Review** — the PR is open, out of draft and targets `main` in this repository. Check for conflicts, unresolved threads, requested changes and missing approvals. Any of these blocks merging.
 - **Revisions** — if the head changes, review the diff and refresh checks and proof before proceeding.
 

@@ -6,12 +6,22 @@ import hashlib
 from importlib.metadata import entry_points
 import json
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, TypedDict
 from uuid import uuid4
 
 from PIL import Image
 
 from .frames import Recording
+
+
+class RunManifest(TypedDict):
+    run_id: str
+    source_id: str
+    sequence_id: str
+    source_sha256: str
+    detector: dict
+    frames: int
+    gaps: int
 
 
 class Detector(Protocol):
@@ -26,6 +36,7 @@ def load_detector(args, plugins) -> Detector:
     """Load only the chosen factory. The built-in name is reserved."""
     if args.detector == "yolox":
         from .yolox import YoloX
+
         factory = YoloX
     else:
         matches = plugins.select(name=args.detector)
@@ -52,14 +63,22 @@ def checked_predictions(detector, image):
         label = detection["class"]
         score = detection["confidence"]
         left, top, right, bottom = detection["box"]
-        if not (isinstance(label, str) and label
-                and 0 <= score <= 1
-                and 0 <= left < right <= image.width
-                and 0 <= top < bottom <= image.height):
+        if not (
+            isinstance(label, str)
+            and label
+            and 0 <= score <= 1
+            and 0 <= left < right <= image.width
+            and 0 <= top < bottom <= image.height
+        ):
             raise ValueError("Invalid detection in source coordinates")
         # Convert model-specific scalar types to JSON numbers.
-        records.append({"class": label, "confidence": float(score),
-                        "box": [float(edge) for edge in (left, top, right, bottom)]})
+        records.append(
+            {
+                "class": label,
+                "confidence": float(score),
+                "box": [float(edge) for edge in (left, top, right, bottom)],
+            }
+        )
     return records
 
 
@@ -68,8 +87,8 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def run(recording: Recording, detector: Detector, output: Path, *, adapter=None) -> dict:
-    manifest = {
+def run(recording: Recording, detector: Detector, output: Path, *, adapter=None) -> RunManifest:
+    manifest: RunManifest = {
         "run_id": uuid4().hex,
         "source_id": recording.source_id,
         "sequence_id": recording.sequence_id,
@@ -116,8 +135,12 @@ def main(argv=None):
     parser.add_argument("output", type=Path)
     parser.add_argument("--source", required=True)
     parser.add_argument("--sequence", required=True)
-    parser.add_argument("--detector", choices=sorted({"yolox", *plugins.names}),
-                        default="yolox", help="Installed adapter (default: yolox)")
+    parser.add_argument(
+        "--detector",
+        choices=sorted({"yolox", *plugins.names}),
+        default="yolox",
+        help="Installed adapter (default: yolox)",
+    )
     parser.add_argument("--classes", nargs="+", help="Detector class names, default all")
     parser.add_argument("--confidence", type=float, default=0.25)
     parser.add_argument("--nms", type=float, default=0.45)

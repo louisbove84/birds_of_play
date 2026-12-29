@@ -41,42 +41,84 @@ def run_detector(model, output, image):
     command = [sys.executable]
     if image:
         command = [
-            "docker", "run", "--rm", "--pull=never", "--platform", "linux/amd64",
-            "--network=none", "--read-only", "--tmpfs", "/tmp",
-            "--user", f"{os.getuid()}:{os.getgid()}",
-            "--mount", f"type=bind,src={clip.resolve()},dst=/clip.mp4,readonly",
-            "--mount", f"type=bind,src={model.resolve()},dst=/model.onnx,readonly",
-            "--mount", f"type=bind,src={output.parent.resolve()},dst=/results",
-            image, "python",
+            "docker",
+            "run",
+            "--rm",
+            "--pull=never",
+            "--platform",
+            "linux/amd64",
+            "--network=none",
+            "--read-only",
+            "--tmpfs",
+            "/tmp",
+            "--user",
+            f"{os.getuid()}:{os.getgid()}",
+            "--mount",
+            f"type=bind,src={clip.resolve()},dst=/clip.mp4,readonly",
+            "--mount",
+            f"type=bind,src={model.resolve()},dst=/model.onnx,readonly",
+            "--mount",
+            f"type=bind,src={output.parent.resolve()},dst=/results",
+            image,
+            "python",
         ]
-        clip, model, output = "/clip.mp4", "/model.onnx", f"/results/{output.name}"
+        clip, model, output = Path("/clip.mp4"), Path("/model.onnx"), Path("/results") / output.name
     # Isolated mode keeps the source checkout off the installed detector's path.
-    subprocess.run([*command, "-I", "-m", "video.detect", clip, model, output,
-                    "--detector", "yolox", "--source", "commons", "--sequence", "ducks",
-                    "--classes", "bird"], check=True)
+    subprocess.run(
+        [
+            *command,
+            "-I",
+            "-m",
+            "video.detect",
+            clip,
+            model,
+            output,
+            "--detector",
+            "yolox",
+            "--source",
+            "commons",
+            "--sequence",
+            "ducks",
+            "--classes",
+            "bird",
+        ],
+        check=True,
+    )
 
 
 def inspect_yolox_s_ducks(model, scanner, work, image=None):
     target = ("Linux", "x86_64") if image else (platform.system(), platform.machine())
     baseline_path = ducks_baseline(*target)
     checks = scan_onnx(model, scanner, work / "scan.json", MODEL_SHA)
-    report(f"**Security** · {checks} ModelAudit checks passed, "
-           f"no findings. YOLOX-S SHA-256 `{MODEL_SHA}`")
+    report(
+        f"**Security** · {checks} ModelAudit checks passed, "
+        f"no findings. YOLOX-S SHA-256 `{MODEL_SHA}`"
+    )
     results = work / "results"
     results.mkdir()
     output = results / "fresh"
     run_detector(model, output, image)
     run = json.loads((output / "run.json").read_text())
-    if (run["source_sha256"] != CLIP_SHA or run["detector"]["weights_sha256"] != MODEL_SHA
-            or run["frames"] != FRAMES or run["gaps"] != 0):
+    if (
+        run["source_sha256"] != CLIP_SHA
+        or run["detector"]["weights_sha256"] != MODEL_SHA
+        or run["frames"] != FRAMES
+        or run["gaps"] != 0
+    ):
         raise ValueError("Unexpected model, clip or frame coverage")
     with (output / "frames.jsonl").open() as rows, baseline_path.open() as baseline:
         total = compare_detections(
-            map(json.loads, rows), map(json.loads, baseline),
-            frame_count=FRAMES, size=(640, 480), score_tolerance=0.005, pixel_tolerance=1,
+            map(json.loads, rows),
+            map(json.loads, baseline),
+            frame_count=FRAMES,
+            size=(640, 480),
+            score_tolerance=0.005,
+            pixel_tolerance=1,
         )
-    report(f"**Fresh inference** · {FRAMES} frames, 0 gaps, {total} boxes matched "
-           f"`{baseline_path.name}`. This checks repeatability only.")
+    report(
+        f"**Fresh inference** · {FRAMES} frames, 0 gaps, {total} boxes matched "
+        f"`{baseline_path.name}`. This checks repeatability only."
+    )
 
 
 if __name__ == "__main__":

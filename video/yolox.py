@@ -3,7 +3,7 @@
 import hashlib
 
 import numpy as np
-import onnxruntime as ort
+import onnxruntime as ort  # type: ignore[import-untyped]  # No stubs in the pinned wheel.
 
 from .frames import prepare
 
@@ -20,15 +20,21 @@ CLASSES = (
 ).split("|")
 
 # Output rows are ordered by stride, then row, then column.
-GRID = np.array([(x, y, stride) for stride in (8, 16, 32)
-                 for y in range(640 // stride) for x in range(640 // stride)])
+GRID = np.array(
+    [
+        (x, y, stride)
+        for stride in (8, 16, 32)
+        for y in range(640 // stride)
+        for x in range(640 // stride)
+    ]
+)
 
 
 def overlap(a, b):
     left, top, right, bottom = a
     x, y, r, s = b
     intersection = max(0, min(right, r) - max(left, x)) * max(0, min(bottom, s) - max(top, y))
-    return intersection / ((right-left)*(bottom-top) + (r-x)*(s-y) - intersection)
+    return intersection / ((right - left) * (bottom - top) + (r - x) * (s - y) - intersection)
 
 
 def select(rows, geometry, classes, confidence, nms):
@@ -37,7 +43,7 @@ def select(rows, geometry, classes, confidence, nms):
     best = rows[:, 5:].argmax(axis=1)
     scores = rows[:, 4] * rows[np.arange(len(rows)), best + 5]
     candidates = np.flatnonzero(scores >= confidence)
-    kept = []
+    kept: list[dict] = []
     for i in candidates[np.argsort(-scores[candidates], kind="stable")]:
         label = CLASSES[best[i]]
         if label not in classes:
@@ -50,8 +56,9 @@ def select(rows, geometry, classes, confidence, nms):
             continue  # padding only
         if any(p["class"] == label and overlap(p["box"], box) > nms for p in kept):
             continue
-        kept.append({"class": label, "confidence": float(scores[i]),
-                     "box": [float(edge) for edge in box]})
+        kept.append(
+            {"class": label, "confidence": float(scores[i]), "box": [float(edge) for edge in box]}
+        )
     return kept
 
 
@@ -66,12 +73,19 @@ class YoloX:
             model_sha = hashlib.file_digest(weights, "sha256").hexdigest()
         self.session = ort.InferenceSession(str(model), providers=["CPUExecutionProvider"])
         self.input = self.session.get_inputs()[0]
-        if self.input.shape != [1, 3, 640, 640] or self.session.get_outputs()[0].shape != [1, 8400, 85]:
+        if self.input.shape != [1, 3, 640, 640] or self.session.get_outputs()[0].shape != [
+            1,
+            8400,
+            85,
+        ]:
             raise ValueError("Expected a raw YOLOX-S 640 COCO model")
         self.settings = {
-            "name": "YOLOX-S", "weights_sha256": model_sha,
+            "name": "YOLOX-S",
+            "weights_sha256": model_sha,
             "runtime": f"onnxruntime {ort.__version__} CPU",
-            "classes": classes or CLASSES, "confidence": confidence, "nms": nms,
+            "classes": classes or CLASSES,
+            "confidence": confidence,
+            "nms": nms,
             "preprocessing": "640 square, bilinear fit floor, pad right/bottom 114, BGR float32 0-255",
         }
 
@@ -80,5 +94,10 @@ class YoloX:
         bgr = np.asarray(canvas)[:, :, ::-1]
         tensor = np.ascontiguousarray(bgr.transpose(2, 0, 1)[None], dtype=np.float32)
         rows = self.session.run(None, {self.input.name: tensor})[0][0]
-        return select(rows, geometry, self.settings["classes"],
-                      self.settings["confidence"], self.settings["nms"])
+        return select(
+            rows,
+            geometry,
+            self.settings["classes"],
+            self.settings["confidence"],
+            self.settings["nms"],
+        )

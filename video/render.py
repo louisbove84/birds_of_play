@@ -16,22 +16,31 @@ from .frames import Recording
 def overlay(image, record):
     canvas = image.copy() if image else Image.new("RGB", (record["width"], record["height"]))
     draw = ImageDraw.Draw(canvas)
-    font = ImageFont.load_default(size=max(13, min(28, canvas.width // 40)))
+    font_size = max(13, min(28, canvas.width // 40))
+    font = ImageFont.load_default(size=font_size)
     if record["status"] == "gap":
-        draw.text((8, 8), "Gap: " + record["reason"], font=font, fill="#ffcb74",
-                  stroke_width=2, stroke_fill="black")
+        draw.text(
+            (8, 8),
+            "Gap: " + record["reason"],
+            font=font,
+            fill="#ffcb74",
+            stroke_width=2,
+            stroke_fill="black",
+        )
         return canvas
     for detection in record["detections"]:
         left, top, right, bottom = detection["box"]
-        label = f'{detection["class"]}  {detection["confidence"]:.0%}'
+        label = f"{detection['class']}  {detection['confidence']:.0%}"
         w = int(draw.textlength(label, font=font)) + 12
-        h = font.size + 9
+        h = font_size + 9
         x = max(0, min(int(left), canvas.width - w))
         y = int(top) - h if top >= h else int(top)
         color = "#40f5bc"
-        draw.rectangle((left, top, max(left, right-1), max(top, bottom-1)), outline=color, width=2)
-        draw.rectangle((x, y, x+w, y+h), fill=color)
-        draw.text((x+6, y+2), label, fill="#071a26", font=font)
+        draw.rectangle(
+            (left, top, max(left, right - 1), max(top, bottom - 1)), outline=color, width=2
+        )
+        draw.rectangle((x, y, x + w, y + h), fill=color)
+        draw.text((x + 6, y + 2), label, fill="#071a26", font=font)
     return canvas
 
 
