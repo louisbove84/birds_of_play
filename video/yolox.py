@@ -5,6 +5,7 @@ import hashlib
 import numpy as np
 import onnxruntime as ort  # type: ignore[import-untyped]  # No stubs in the pinned wheel.
 
+from .boxes import overlap
 from .frames import prepare
 
 CLASSES = (
@@ -28,13 +29,6 @@ GRID = np.array(
         for x in range(640 // stride)
     ]
 )
-
-
-def overlap(a, b):
-    left, top, right, bottom = a
-    x, y, r, s = b
-    intersection = max(0, min(right, r) - max(left, x)) * max(0, min(bottom, s) - max(top, y))
-    return intersection / ((right - left) * (bottom - top) + (r - x) * (s - y) - intersection)
 
 
 def select(rows, geometry, classes, confidence, nms):
