@@ -16,13 +16,15 @@ Birds of Play is a local-first computer vision project. The goal is to follow mu
 
 ## Read recorded frames
 
-Use Python 3.13 and Git LFS. From the repository root on macOS or Linux run
+Use Python 3.13 and Git LFS. [pyproject.toml](pyproject.toml) defines the Python package, dependencies and tool settings. Use `python -m pip install .` for the application alone. For development, the editable install below includes Ruff and coverage.py and picks up source edits without reinstalling.
+
+From the repository root on macOS or Linux run
 
 ```sh
 git lfs pull --include="tests/video/fixtures/frames/numbered.mp4,tests/video/fixtures/detection/ducks.mp4"
 python3.13 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r video/requirements.txt
+python -m pip install -e ".[dev]"
 python -m video.frames tests/video/fixtures/frames/numbered.mp4 --source synthetic --sequence numbered
 python -m unittest discover -s tests/video -v
 ```
@@ -102,14 +104,14 @@ The [YOLOX-S Ducks check](tests/video/yolox_s_ducks.py) owns the clip, weights, 
 
 The two platforms gave different scores and coordinates on the same MP4 with the default YOLOX-S CPU settings and `--classes bird`. Each baseline starts at frame zero. The GIF uses the original recording's log, which differs in box count at source frames 720 and 768. Review any baseline change explicitly. These predictions do not measure accuracy against human labels.
 
-To reproduce the inspection, use a clean Python 3.13 environment with the [downloaded model](#detect-and-replay) and Git LFS. Use an empty wheel directory.
+To reproduce the inspection, use a clean Python 3.13 environment with the [downloaded model](#detect-and-replay) and Git LFS. Use an empty wheel directory. The scanner environment needs pip 25.1 or newer for dependency groups.
 
 ```sh
 git lfs pull --include="tests/video/fixtures/detection/ducks.mp4"
 python -m pip wheel . --no-deps --wheel-dir build/dist
 python -m pip install --only-binary=:all: build/dist/*.whl
 python -m venv build/scanner
-build/scanner/bin/python -m pip install --only-binary=:all: 'modelaudit[onnx]==0.3.3' 'onnx==1.24.0'
+build/scanner/bin/python -m pip install --only-binary=:all: --group scanner
 python -m tests.video.yolox_s_ducks build/yolox_s.onnx build/scanner/bin/modelaudit
 ```
 

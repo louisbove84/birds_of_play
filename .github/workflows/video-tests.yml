@@ -23,11 +23,11 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: video/requirements.txt
+          cache-dependency-path: pyproject.toml
       - name: Fetch only the two review fixtures
         run: git lfs pull --include="tests/video/fixtures/frames/numbered.mp4,tests/video/fixtures/detection/ducks.mp4"
-      - name: Install video dependencies
-        run: 'python -m pip install --only-binary=:all: -r video/requirements.txt'
+      - name: Install project and development tools
+        run: "python -m pip install --only-binary=:all: '.[dev]'"
       - name: Test offline video on synthetic inputs
         run: |
           python - <<'PY'
@@ -83,7 +83,7 @@ jobs:
       - name: Install ModelAudit separately from the video runtime
         run: |
           python -m venv build/scanner
-          build/scanner/bin/python -m pip install --only-binary=:all: 'modelaudit[onnx]==0.3.3' 'onnx==1.24.0'
+          build/scanner/bin/python -m pip install --only-binary=:all: --group scanner
       - name: Fetch public inspection inputs
         run: |
           git lfs pull --include="tests/video/fixtures/detection/ducks.mp4"
