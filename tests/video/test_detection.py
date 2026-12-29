@@ -1,14 +1,18 @@
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
+from importlib.metadata import EntryPoint, EntryPoints
+from io import StringIO
 import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 import av
 import numpy as np
 from PIL import Image
 
-from video.detect import run
+from video.detect import main, run
 from video.frames import Recording, Resize
 from video.render import annotated, render
 from video.yolox import CLASSES, GRID, select
@@ -28,6 +32,69 @@ class FakeDetector:
         if self.calls == 3:
             raise RuntimeError("forced failure")
         return []
+
+
+class SelectionTests(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.model = self.root / "weights"
+
+    def invoke(self, output, *options):
+        with redirect_stdout(StringIO()):
+            main([str(CLIP.path), str(self.model), str(output), "--source", "synthetic",
+                  "--sequence", "numbered", "--classes", "car",
+                  "--confidence", "0.4", "--nms", "0.6", *options])
+
+    def test_default_explicit_and_alternate_use_the_same_log_and_replay(self):
+        plugin = EntryPoint(name="alternate", value=f"{__name__}:alternate",
+                            group="birds_of_play.detectors")
+        results = []
+        with (
+            patch("video.detect.entry_points", return_value=EntryPoints([plugin])) as discover,
+            patch("video.yolox.YoloX", side_effect=[FakeDetector(), FakeDetector()]) as builtin,
+            patch(f"{__name__}.alternate", create=True, return_value=FakeDetector()) as alternate,
+        ):
+            for name in ("default", "yolox", "alternate"):
+                output = self.root / name
+                options = [] if name == "default" else ["--detector", name]
+                self.invoke(output, *options)
+                manifest = json.loads((output / "run.json").read_text())
+                expected = "yolox" if name == "default" else name
+                self.assertEqual(manifest["detector"]["adapter"], expected)
+                self.assertEqual(manifest["gaps"], 1)
+                log = output / "frames.jsonl"
+                rows = [json.loads(line) for line in log.read_text().splitlines()]
+                for row in rows:
+                    self.assertEqual(row.pop("run_id"), manifest["run_id"])
+                self.assertEqual(len(list(annotated(CLIP.path, output))), 10)
+                results.append(rows)
+            discover.assert_called_with(group="birds_of_play.detectors")
+            self.assertEqual(builtin.call_count, 2)
+            for factory in (builtin, alternate):
+                factory.assert_called_with(self.model, classes=["car"], confidence=0.4, nms=0.6)
+            alternate.assert_called_once()
+        self.assertEqual(results[0], results[1])
+        self.assertEqual(results[0], results[2])
+
+    def test_unknown_duplicate_and_broken_adapters_fail_before_writing(self):
+        bad = EntryPoint(name="broken", value="missing_adapter:load", group="birds_of_play.detectors")
+        output = self.root / "run"
+        for name, entries, message in [("unknown", [], "invalid choice"),
+                                      ("broken", [bad, bad], "found 2"),
+                                      ("broken", [bad], "missing_adapter")]:
+            error = StringIO()
+            with (
+                self.subTest(name=name, count=len(entries)),
+                redirect_stderr(error),
+                patch("video.detect.entry_points", return_value=EntryPoints(entries)),
+            ):
+                with self.assertRaises(SystemExit) as exc:
+                    self.invoke(output, "--detector", name)
+                self.assertEqual(exc.exception.code, 2)
+                self.assertIn(message, error.getvalue())
+                self.assertFalse(output.exists())
 
 
 class DetectionTests(unittest.TestCase):
@@ -97,6 +164,14 @@ class DetectionTests(unittest.TestCase):
             run(CLIP, self.detector, self.output)
         with self.assertRaises(FileExistsError):
             render(CLIP.path, self.output, self.log)
+
+    def test_invalid_predictions_become_gaps(self):
+        output = self.root / "invalid"
+        outside = {"class": "dog", "confidence": 0.9, "box": [-1, 4, 10, 20]}
+        with patch.object(self.detector, "predict", side_effect=[None, [outside]] + [[]] * 8):
+            self.assertEqual(run(CLIP, self.detector, output)["gaps"], 2)
+        rows = [json.loads(line) for line in (output / "frames.jsonl").read_text().splitlines()]
+        self.assertEqual([row["detections"] for row in rows[:3]], [None, None, []])
 
 
 class YoloXTests(unittest.TestCase):

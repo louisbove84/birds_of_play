@@ -3,6 +3,7 @@
 import argparse
 from dataclasses import asdict
 import hashlib
+from importlib.metadata import entry_points
 import json
 from pathlib import Path
 from typing import Protocol
@@ -21,21 +22,64 @@ class Detector(Protocol):
     def predict(self, image: Image.Image) -> list[dict]: ...
 
 
+def load_detector(args, plugins) -> Detector:
+    """Load only the chosen factory. The built-in name is reserved."""
+    if args.detector == "yolox":
+        from .yolox import YoloX
+        factory = YoloX
+    else:
+        matches = plugins.select(name=args.detector)
+        if len(matches) != 1:
+            raise ValueError(f"Expected one installed adapter, found {len(matches)}")
+        (plugin,) = matches
+        factory = plugin.load()
+    detector = factory(args.model, classes=args.classes, confidence=args.confidence, nms=args.nms)
+    if not callable(getattr(detector, "predict", None)):
+        raise ValueError("Detector must provide predict(image)")
+    if not isinstance(getattr(detector, "settings", None), dict):
+        raise ValueError("Detector must provide a settings dictionary")
+    json.dumps(detector.settings, allow_nan=False)
+    return detector
+
+
+def checked_predictions(detector, image):
+    """Treat malformed adapter output as a gap, never as an empty observation."""
+    boxes = detector.predict(image)
+    if not isinstance(boxes, list):
+        raise ValueError("Expected a list of detections")
+    records = []
+    for detection in boxes:
+        label = detection["class"]
+        score = detection["confidence"]
+        left, top, right, bottom = detection["box"]
+        if not (isinstance(label, str) and label
+                and 0 <= score <= 1
+                and 0 <= left < right <= image.width
+                and 0 <= top < bottom <= image.height):
+            raise ValueError("Invalid detection in source coordinates")
+        # Convert model-specific scalar types to JSON numbers.
+        records.append({"class": label, "confidence": float(score),
+                        "box": [float(edge) for edge in (left, top, right, bottom)]})
+    return records
+
+
 def digest(path: Path) -> str:
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def run(recording: Recording, detector: Detector, output: Path) -> dict:
+def run(recording: Recording, detector: Detector, output: Path, *, adapter=None) -> dict:
     manifest = {
         "run_id": uuid4().hex,
         "source_id": recording.source_id,
         "sequence_id": recording.sequence_id,
         "source_sha256": digest(recording.path),
-        "detector": detector.settings,
+        "detector": dict(detector.settings),
         "frames": 0,
         "gaps": 0,
     }
+    if adapter is not None:
+        manifest["detector"]["adapter"] = adapter
     output.mkdir(parents=True, exist_ok=False)
     with (output / "frames.jsonl").open("x") as log:
         for frame in recording.frames():
@@ -43,7 +87,7 @@ def run(recording: Recording, detector: Detector, output: Path) -> dict:
             boxes = None
             if frame.image is not None:
                 try:
-                    boxes = detector.predict(frame.image)
+                    boxes = checked_predictions(detector, frame.image)
                 except Exception as exc:
                     # Keep the error category without writing paths or model inputs.
                     reason = f"inference failed: {type(exc).__name__}"
@@ -64,22 +108,26 @@ def run(recording: Recording, detector: Detector, output: Path) -> dict:
     return manifest
 
 
-def main():
-    from .yolox import YoloX
-
+def main(argv=None):
+    plugins = entry_points(group="birds_of_play.detectors")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("clip", type=Path)
     parser.add_argument("model", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--source", required=True)
     parser.add_argument("--sequence", required=True)
-    parser.add_argument("--classes", nargs="+", help="COCO names, default all")
+    parser.add_argument("--detector", choices=sorted({"yolox", *plugins.names}),
+                        default="yolox", help="Installed adapter (default: yolox)")
+    parser.add_argument("--classes", nargs="+", help="Detector class names, default all")
     parser.add_argument("--confidence", type=float, default=0.25)
     parser.add_argument("--nms", type=float, default=0.45)
-    args = parser.parse_args()
-    detector = YoloX(args.model, args.classes, args.confidence, args.nms)
+    args = parser.parse_args(argv)
+    try:
+        detector = load_detector(args, plugins)
+    except (ImportError, AttributeError, TypeError, ValueError, OSError) as exc:
+        parser.error(f"Cannot load detector {args.detector!r}: {exc}")
     recording = Recording(args.clip, args.source, args.sequence)
-    result = run(recording, detector, args.output)
+    result = run(recording, detector, args.output, adapter=args.detector)
     print(f"{result['frames']} frames, {result['gaps']} gaps")
 
 
