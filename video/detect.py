@@ -6,12 +6,22 @@ import hashlib
 from importlib.metadata import entry_points
 import json
 from pathlib import Path
-from typing import Protocol
+from typing import Protocol, TypedDict
 from uuid import uuid4
 
 from PIL import Image
 
 from .frames import Recording
+
+
+class RunManifest(TypedDict):
+    run_id: str
+    source_id: str
+    sequence_id: str
+    source_sha256: str
+    detector: dict
+    frames: int
+    gaps: int
 
 
 class Detector(Protocol):
@@ -77,8 +87,8 @@ def digest(path: Path) -> str:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def run(recording: Recording, detector: Detector, output: Path, *, adapter=None) -> dict:
-    manifest = {
+def run(recording: Recording, detector: Detector, output: Path, *, adapter=None) -> RunManifest:
+    manifest: RunManifest = {
         "run_id": uuid4().hex,
         "source_id": recording.source_id,
         "sequence_id": recording.sequence_id,

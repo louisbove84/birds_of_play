@@ -16,7 +16,8 @@ from .frames import Recording
 def overlay(image, record):
     canvas = image.copy() if image else Image.new("RGB", (record["width"], record["height"]))
     draw = ImageDraw.Draw(canvas)
-    font = ImageFont.load_default(size=max(13, min(28, canvas.width // 40)))
+    font_size = max(13, min(28, canvas.width // 40))
+    font = ImageFont.load_default(size=font_size)
     if record["status"] == "gap":
         draw.text(
             (8, 8),
@@ -31,7 +32,7 @@ def overlay(image, record):
         left, top, right, bottom = detection["box"]
         label = f"{detection['class']}  {detection['confidence']:.0%}"
         w = int(draw.textlength(label, font=font)) + 12
-        h = font.size + 9
+        h = font_size + 9
         x = max(0, min(int(left), canvas.width - w))
         y = int(top) - h if top >= h else int(top)
         color = "#40f5bc"

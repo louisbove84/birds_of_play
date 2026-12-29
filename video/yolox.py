@@ -3,7 +3,7 @@
 import hashlib
 
 import numpy as np
-import onnxruntime as ort
+import onnxruntime as ort  # type: ignore[import-untyped]  # No stubs in the pinned wheel.
 
 from .frames import prepare
 
@@ -43,7 +43,7 @@ def select(rows, geometry, classes, confidence, nms):
     best = rows[:, 5:].argmax(axis=1)
     scores = rows[:, 4] * rows[np.arange(len(rows)), best + 5]
     candidates = np.flatnonzero(scores >= confidence)
-    kept = []
+    kept: list[dict] = []
     for i in candidates[np.argsort(-scores[candidates], kind="stable")]:
         label = CLASSES[best[i]]
         if label not in classes:

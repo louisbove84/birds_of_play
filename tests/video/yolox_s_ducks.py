@@ -62,7 +62,7 @@ def run_detector(model, output, image):
             image,
             "python",
         ]
-        clip, model, output = "/clip.mp4", "/model.onnx", f"/results/{output.name}"
+        clip, model, output = Path("/clip.mp4"), Path("/model.onnx"), Path("/results") / output.name
     # Isolated mode keeps the source checkout off the installed detector's path.
     subprocess.run(
         [

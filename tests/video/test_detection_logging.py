@@ -166,7 +166,8 @@ class DetectionTests(unittest.TestCase):
             self.assertEqual(image.getpixel((344, 120)), (64, 245, 188))
             with av.open(str(mp4)) as video:
                 frames = list(video.decode(video=0))
-                self.assertEqual([round(f.time * 1000) for f in frames], list(range(0, 2000, 200)))
+                timestamps = [None if f.time is None else round(f.time * 1000) for f in frames]
+                self.assertEqual(timestamps, list(range(0, 2000, 200)))
                 # The MP4 uses lossy compression. Compare the two label regions.
                 delta = np.abs(np.array(frames[0].to_image(), dtype=float) - np.array(image))
                 self.assertLess(delta[25:50, 30:100].mean(), 18)

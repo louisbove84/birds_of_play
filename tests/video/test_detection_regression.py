@@ -50,7 +50,8 @@ class DetectionRegressionTests(unittest.TestCase):
         for frames in ([], [a], [a, b, b], [b, a], [a, a]):
             with self.subTest(frames=frames), self.assertRaises(ValueError):
                 self.compare(frames)
-        for change in (dict(status="gap"), dict(width=31), dict(detections=[])):
+        changes: list[dict] = [{"status": "gap"}, {"width": 31}, {"detections": []}]
+        for change in changes:
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "[Ff]rame 0"):
                 self.compare([a | change, b])
 

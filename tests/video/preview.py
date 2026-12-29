@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from shutil import copyfile
 
-from PIL import Image, ImageDraw, ImageFont, ImageSequence
+from PIL import GifImagePlugin, Image, ImageDraw, ImageFont, ImageSequence
 
 from video.frames import Recording
 from video.render import overlay
@@ -83,6 +83,8 @@ def check(preview, expected=REFERENCE):
     import numpy as np
 
     with Image.open(preview) as actual, Image.open(expected) as reference:
+        if not isinstance(actual, GifImagePlugin.GifImageFile):
+            raise ValueError("Expected a GIF preview")
         if actual.info.get("loop") != 0 or actual.n_frames != len(FRAMES):
             raise ValueError("Expected a continuous loop with all sample frames")
         pairs = zip(ImageSequence.Iterator(actual), ImageSequence.Iterator(reference), strict=True)
