@@ -96,9 +96,9 @@ GitHub requires **Frame reader and detection** before merging into `main`. The [
 After the required check passes, a separate job builds the Python package and runs two checks on PRs, pushes to `main` and manual runs. Open the Actions summary from the PR comment for the results.
 
 1. **Model security.** Verify the official YOLOX-S SHA-256 before parsing it. [ModelAudit](https://github.com/promptfoo/modelaudit) must complete its ONNX scan without findings before inference can start. Scanning covers this model file only.
-2. **Model behavior.** Run the installed wheel on all 12 frames of [ducks.mp4](tests/video/fixtures/detection/ducks.mp4). Compare the 24 bird predictions in score order with the [MP4 baseline](tests/video/fixtures/detection/yolox-s.jsonl). Require the same classes and counts, no gaps, at most one pixel of movement per box edge and 0.005 confidence difference.
+2. **Model behavior.** Run the installed wheel on all 12 frames of [ducks.mp4](tests/video/fixtures/detection/ducks.mp4). Compare the 24 bird predictions in score order with the baseline for [Linux x86-64](tests/video/fixtures/detection/yolox-s-linux-x86_64.jsonl) or [Apple silicon](tests/video/fixtures/detection/yolox-s-macos-arm64.jsonl). Require the same classes and counts, no gaps, at most one pixel of movement per box edge and 0.005 confidence difference.
 
-The baseline comes from CPU inference on the exact MP4 with the default YOLOX-S settings and `--classes bird`. Its frame indices start at zero. The GIF uses the original recording's log, which differs in box count at source frames 720 and 768. Review any baseline change explicitly. Neither set of predictions measures accuracy against human labels.
+The two platforms gave different scores and coordinates on the same MP4 with the default YOLOX-S CPU settings and `--classes bird`. Each baseline starts at frame zero. The GIF uses the original recording's log, which differs in box count at source frames 720 and 768. Review any baseline change explicitly. These predictions do not measure accuracy against human labels.
 
 To reproduce the inspection, use a clean Python 3.13 environment with the [downloaded model](#detect-and-replay) and Git LFS. Use an empty wheel directory.
 

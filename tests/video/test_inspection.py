@@ -39,9 +39,17 @@ class SecurityTests(unittest.TestCase):
 
 class RegressionTests(unittest.TestCase):
     def setUp(self):
-        fixture = inspector.FIXTURE / "yolox-s.jsonl"
+        fixture = inspector.BASELINES[("Linux", "x86_64")]
         self.baseline = [json.loads(line) for line in fixture.read_text().splitlines()]
         self.frames = [dict(row, status="ok", width=640, height=480) for row in self.baseline]
+
+    def test_distinct_platform_baselines(self):
+        mac = inspector.BASELINES[("Darwin", "arm64")]
+        reference = [json.loads(line) for line in mac.read_text().splitlines()]
+        with self.assertRaisesRegex(ValueError, "Frame 0"):
+            inspector.compare(self.frames, reference)
+        frames = [dict(row, status="ok", width=640, height=480) for row in reference]
+        self.assertEqual(inspector.compare(frames, reference), 24)
 
     def test_require_exact_frame_coverage(self):
         for frames in ([], self.frames[:-1], self.frames * 2, self.frames[::-1]):

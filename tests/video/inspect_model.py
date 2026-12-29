@@ -6,6 +6,7 @@ import json
 import math
 import os
 from pathlib import Path
+import platform
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -14,6 +15,10 @@ FIXTURE = Path(__file__).parent / "fixtures" / "detection"
 MODEL_SHA = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
 CLIP_SHA = "fa443bb77c3c81ad542c49a4bf8f09805d4e1f232be8e09270dfcfc5891a579d"
 FRAMES = 12
+BASELINES = {
+    ("Darwin", "arm64"): FIXTURE / "yolox-s-macos-arm64.jsonl",
+    ("Linux", "x86_64"): FIXTURE / "yolox-s-linux-x86_64.jsonl",
+}
 
 
 def report(message):
@@ -78,10 +83,13 @@ def inspect(model, scanner, work):
     if (run["source_sha256"] != CLIP_SHA or run["detector"]["weights_sha256"] != MODEL_SHA
             or run["frames"] != FRAMES or run["gaps"] != 0):
         raise ValueError("Unexpected model, clip or frame coverage")
-    with (output / "frames.jsonl").open() as rows, (FIXTURE / "yolox-s.jsonl").open() as baseline:
+    target = (platform.system(), platform.machine())
+    if target not in BASELINES:
+        raise ValueError(f"No reviewed MP4 baseline for {target}")
+    with (output / "frames.jsonl").open() as rows, BASELINES[target].open() as baseline:
         total = compare(map(json.loads, rows), map(json.loads, baseline))
     report(f"**Fresh inference** · {FRAMES} frames, 0 gaps, {total} boxes matched "
-           "the public MP4 baseline. This checks repeatability only.")
+           f"`{BASELINES[target].name}`. This checks repeatability only.")
 
 
 if __name__ == "__main__":
