@@ -8,16 +8,24 @@ def detection(label):
 
 
 def frame(index, *detections):
-    return {"frame_index": index, "detections": list(detections),
-            "width": 32, "height": 24, "status": "ok"}
+    return {
+        "frame_index": index,
+        "detections": list(detections),
+        "width": 32,
+        "height": 24,
+        "status": "ok",
+    }
 
 
 class DetectionRegressionTests(unittest.TestCase):
     def compare(self, frames, expected_label="object"):
-        baseline = [{"frame_index": 0, "detections": [detection(expected_label)]},
-                    {"frame_index": 1, "detections": []}]
-        return compare_detections(frames, baseline, frame_count=2, size=(32, 24),
-                                  score_tolerance=0.01, pixel_tolerance=1)
+        baseline = [
+            {"frame_index": 0, "detections": [detection(expected_label)]},
+            {"frame_index": 1, "detections": []},
+        ]
+        return compare_detections(
+            frames, baseline, frame_count=2, size=(32, 24), score_tolerance=0.01, pixel_tolerance=1
+        )
 
     def test_matching_class_names_are_accepted(self):
         for label in ("car", "person", "bird", "custom_object"):
@@ -26,8 +34,12 @@ class DetectionRegressionTests(unittest.TestCase):
                 self.assertEqual(self.compare(frames, expected_label=label), 1)
 
     def test_different_class_names_are_rejected(self):
-        for expected, actual in (("car", "dog"), ("dog", "car"), ("bird", "person"),
-                                 ("custom_object", "another_object")):
+        for expected, actual in (
+            ("car", "dog"),
+            ("dog", "car"),
+            ("bird", "person"),
+            ("custom_object", "another_object"),
+        ):
             with self.subTest(expected=expected, actual=actual):
                 frames = [frame(0, detection(actual)), frame(1)]
                 with self.assertRaisesRegex(ValueError, "Frame 0, detection 0"):
@@ -47,7 +59,11 @@ class DetectionRegressionTests(unittest.TestCase):
             return self.compare([frame(0, detection("object") | change), frame(1)])
 
         self.assertEqual(compare(box=[9, 6, 24, 18], confidence=0.807), 1)
-        for change in (dict(confidence=float("nan")), dict(confidence=0.82),
-                       dict(box=[8, 6, 24]), dict(box=[9.1, 6, 24, 18])):
+        for change in (
+            dict(confidence=float("nan")),
+            dict(confidence=0.82),
+            dict(box=[8, 6, 24]),
+            dict(box=[9.1, 6, 24, 18]),
+        ):
             with self.subTest(change=change), self.assertRaisesRegex(ValueError, "Frame 0"):
                 compare(**change)

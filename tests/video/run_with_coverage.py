@@ -15,8 +15,10 @@ def main():
         result = unittest.TextTestRunner(verbosity=2).run(suite)
 
     passed = result.testsRun > len(result.skipped) and result.wasSuccessful()
-    summary = (f"{result.testsRun} tests · {len(result.failures)} failures · "
-               f"{len(result.errors)} errors · {len(result.skipped)} skipped")
+    summary = (
+        f"{result.testsRun} tests · {len(result.failures)} failures · "
+        f"{len(result.errors)} errors · {len(result.skipped)} skipped"
+    )
     report = Path("build/video-coverage.json")
     report.parent.mkdir(exist_ok=True)
     measured.save()
@@ -33,8 +35,11 @@ def main():
             print(f"\n{summary}\n\nSynthetic clip and controlled predictions.", file=output)
             print(f"\n### Video branch coverage\n\n{branches}\n", file=output)
             measured.report(file=output, output_format="markdown")
-            print("\nBrPart counts partial branches. Cover combines statements and branches. "
-                  "No minimum is enforced.", file=output)
+            print(
+                "\nBrPart counts partial branches. Cover combines statements and branches. "
+                "No minimum is enforced.",
+                file=output,
+            )
     return 0 if passed else 1
 
 

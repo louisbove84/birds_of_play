@@ -40,8 +40,7 @@ class Resize:
         """Undo the actual integer resize. Edges are exclusive at right/bottom."""
         return tuple(
             max(0.0, min(limit, value * limit / scaled))
-            for value, limit, scaled in zip(box, self.original * 2, self.resized * 2,
-                                            strict=True)
+            for value, limit, scaled in zip(box, self.original * 2, self.resized * 2, strict=True)
         )
 
 
@@ -107,9 +106,14 @@ class Recording:
             for index, (time, image, reason) in enumerate(_ordered(container, stream)):
                 if index == 0 and start is None:
                     start = time
-                width, height = image.size if image else (stream.codec_context.width, stream.codec_context.height)
-                ref = Reference(self.source_id, self.sequence_id, index,
-                                elapsed_ms(time, start), width, height)
+                width, height = (
+                    image.size
+                    if image
+                    else (stream.codec_context.width, stream.codec_context.height)
+                )
+                ref = Reference(
+                    self.source_id, self.sequence_id, index, elapsed_ms(time, start), width, height
+                )
                 yield Frame(ref, image, reason)
 
     def reopen(self, ref: Reference) -> Frame:

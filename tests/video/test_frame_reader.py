@@ -29,8 +29,11 @@ class FrameTests(unittest.TestCase):
         ref = original.ref
         self.assertEqual((ref.width, ref.height, ref.timestamp_ms), (480, 270, 600))
         self.assertEqual(CLIP.reopen(ref).image.tobytes(), original.image.tobytes())
-        for invalid in (replace(ref, source_id="other"), replace(ref, sequence_id="other"),
-                        replace(ref, timestamp_ms=601)):
+        for invalid in (
+            replace(ref, source_id="other"),
+            replace(ref, sequence_id="other"),
+            replace(ref, timestamp_ms=601),
+        ):
             with self.assertRaises(ValueError):
                 CLIP.reopen(invalid)
         with self.assertRaises(IndexError):
@@ -45,7 +48,7 @@ class FrameTests(unittest.TestCase):
         content = bytearray(CLIP.path.read_bytes())
         offset = damage["offset_bytes"]
         value = bytes.fromhex(damage["replace_hex"])
-        content[offset:offset + len(value)] = value
+        content[offset : offset + len(value)] = value
         with TemporaryDirectory() as temp:
             copy = replace(CLIP, path=Path(temp) / "copy.mp4")
             copy.path.write_bytes(content)
@@ -62,8 +65,9 @@ class FrameTests(unittest.TestCase):
             padded, geometry = prepare(frame.image, 640)
             self.assertEqual(padded.size, (640, 640))
             self.assertEqual(padded.getpixel((0, 360)), (114, 114, 114))
-            self.assertEqual(list(geometry.source_box([72, 272/3, 368, 848/3])),
-                             SPEC["source_box"])
+            self.assertEqual(
+                list(geometry.source_box([72, 272 / 3, 368, 848 / 3])), SPEC["source_box"]
+            )
 
     def test_portrait_rounding_and_clipping(self):
         _, scale = prepare(Image.new("RGB", (301, 500)), 640)

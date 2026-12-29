@@ -26,8 +26,10 @@ class FakeDetector:
     def predict(self, image):
         self.calls += 1
         if self.calls == 1:
-            return [{"class": "car", "box": box, "confidence": 0.86}
-                    for box in ([30, 50, 100, 135], [220, 75, 345, 160])]
+            return [
+                {"class": "car", "box": box, "confidence": 0.86}
+                for box in ([30, 50, 100, 135], [220, 75, 345, 160])
+            ]
         if self.calls == 3:
             raise RuntimeError("forced failure")
         return []
@@ -42,13 +44,29 @@ class SelectionTests(unittest.TestCase):
 
     def invoke(self, output, *options):
         with redirect_stdout(StringIO()):
-            main([str(CLIP.path), str(self.model), str(output), "--source", "synthetic",
-                  "--sequence", "numbered", "--classes", "car",
-                  "--confidence", "0.4", "--nms", "0.6", *options])
+            main(
+                [
+                    str(CLIP.path),
+                    str(self.model),
+                    str(output),
+                    "--source",
+                    "synthetic",
+                    "--sequence",
+                    "numbered",
+                    "--classes",
+                    "car",
+                    "--confidence",
+                    "0.4",
+                    "--nms",
+                    "0.6",
+                    *options,
+                ]
+            )
 
     def test_default_explicit_and_alternate_use_the_same_log_and_replay(self):
-        plugin = EntryPoint(name="alternate", value=f"{__name__}:alternate",
-                            group="birds_of_play.detectors")
+        plugin = EntryPoint(
+            name="alternate", value=f"{__name__}:alternate", group="birds_of_play.detectors"
+        )
         results = []
         with (
             patch("video.detect.entry_points", return_value=EntryPoints([plugin])) as discover,
@@ -78,11 +96,15 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(results[0], results[2])
 
     def test_unknown_duplicate_and_broken_adapters_fail_before_writing(self):
-        bad = EntryPoint(name="broken", value="missing_adapter:load", group="birds_of_play.detectors")
+        bad = EntryPoint(
+            name="broken", value="missing_adapter:load", group="birds_of_play.detectors"
+        )
         output = self.root / "run"
-        for name, entries, message in [("unknown", [], "invalid choice"),
-                                      ("broken", [bad, bad], "found 2"),
-                                      ("broken", [bad], "missing_adapter")]:
+        for name, entries, message in [
+            ("unknown", [], "invalid choice"),
+            ("broken", [bad, bad], "found 2"),
+            ("broken", [bad], "missing_adapter"),
+        ]:
             error = StringIO()
             with (
                 self.subTest(name=name, count=len(entries)),
@@ -122,7 +144,7 @@ class DetectionTests(unittest.TestCase):
         data = bytearray(CLIP.path.read_bytes())
         spec = json.loads(CLIP.path.with_suffix(".json").read_text())["corruption"]
         offset = spec["offset_bytes"]
-        data[offset:offset+4] = bytes.fromhex(spec["replace_hex"])
+        data[offset : offset + 4] = bytes.fromhex(spec["replace_hex"])
         damaged = replace(CLIP, path=self.root / "damaged.mp4")
         damaged.path.write_bytes(data)
         adapter = FakeDetector()
@@ -130,8 +152,9 @@ class DetectionTests(unittest.TestCase):
         run(damaged, adapter, directory)
         self.assertEqual(adapter.calls, 9)
         rec = json.loads((directory / "frames.jsonl").read_text().splitlines()[2])
-        self.assertEqual((rec["status"], rec["detections"], rec["reason"]),
-                         ("gap", None, "decode failed"))
+        self.assertEqual(
+            (rec["status"], rec["detections"], rec["reason"]), ("gap", None, "decode failed")
+        )
 
     def test_replay_without_inference(self):
         png, mp4 = self.root / "frame.png", self.root / "overlay.mp4"
@@ -143,7 +166,7 @@ class DetectionTests(unittest.TestCase):
             self.assertEqual(image.getpixel((344, 120)), (64, 245, 188))
             with av.open(str(mp4)) as video:
                 frames = list(video.decode(video=0))
-                self.assertEqual([round(f.time*1000) for f in frames], list(range(0, 2000, 200)))
+                self.assertEqual([round(f.time * 1000) for f in frames], list(range(0, 2000, 200)))
                 # The MP4 uses lossy compression. Compare the two label regions.
                 delta = np.abs(np.array(frames[0].to_image(), dtype=float) - np.array(image))
                 self.assertLess(delta[25:50, 30:100].mean(), 18)

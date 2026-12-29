@@ -26,6 +26,7 @@ def load_detector(args, plugins) -> Detector:
     """Load only the chosen factory. The built-in name is reserved."""
     if args.detector == "yolox":
         from .yolox import YoloX
+
         factory = YoloX
     else:
         matches = plugins.select(name=args.detector)
@@ -52,14 +53,22 @@ def checked_predictions(detector, image):
         label = detection["class"]
         score = detection["confidence"]
         left, top, right, bottom = detection["box"]
-        if not (isinstance(label, str) and label
-                and 0 <= score <= 1
-                and 0 <= left < right <= image.width
-                and 0 <= top < bottom <= image.height):
+        if not (
+            isinstance(label, str)
+            and label
+            and 0 <= score <= 1
+            and 0 <= left < right <= image.width
+            and 0 <= top < bottom <= image.height
+        ):
             raise ValueError("Invalid detection in source coordinates")
         # Convert model-specific scalar types to JSON numbers.
-        records.append({"class": label, "confidence": float(score),
-                        "box": [float(edge) for edge in (left, top, right, bottom)]})
+        records.append(
+            {
+                "class": label,
+                "confidence": float(score),
+                "box": [float(edge) for edge in (left, top, right, bottom)],
+            }
+        )
     return records
 
 
@@ -116,8 +125,12 @@ def main(argv=None):
     parser.add_argument("output", type=Path)
     parser.add_argument("--source", required=True)
     parser.add_argument("--sequence", required=True)
-    parser.add_argument("--detector", choices=sorted({"yolox", *plugins.names}),
-                        default="yolox", help="Installed adapter (default: yolox)")
+    parser.add_argument(
+        "--detector",
+        choices=sorted({"yolox", *plugins.names}),
+        default="yolox",
+        help="Installed adapter (default: yolox)",
+    )
     parser.add_argument("--classes", nargs="+", help="Detector class names, default all")
     parser.add_argument("--confidence", type=float, default=0.25)
     parser.add_argument("--nms", type=float, default=0.45)
