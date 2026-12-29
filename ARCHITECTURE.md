@@ -2,7 +2,7 @@
 
 Follow each object across frames, keep the evidence behind its path and use reviewed examples to improve the models. The [plan](PLAN.md) describes the goals. This guide shows how data moves between components.
 
-**Status** — The video pipeline below is proposed. The existing [motion replay](README.md#try-the-activity-example) only groups timestamps.
+**Status** — [Offline detection and replay](README.md#detect-and-replay) work on recorded video. Tracking and later stages await detection review.
 
 ## Overview
 
@@ -47,8 +47,32 @@ Follow the solid arrows to track an object. Re-identification (Re-ID) checks whe
 
 ## 1. Video input
 
-- **Read** one approved recording first. Later inputs can include image sequences and live streams. Give each source and sequence an ID.
+- **Read** an approved video file directly. Give each source and sequence an ID.
 - **Order** frames within the sequence. Keep each frame’s index and timestamp when available.
+
+### How camera recordings enter the pipeline
+
+We chose [standalone MediaMTX](PLAN.md#camera-recording) to receive camera streams, record video segments and serve playback. Once camera integration is built, Birds of Play will read each completed segment just like an existing video file.
+
+```mermaid
+flowchart TD
+    C["Camera"] --> M["MediaMTX"]
+    M -->|Completed segment| V["Birds of Play<br/>Read → Order"]
+    U["Existing video file"] --> V
+    V --> F["Prepare → Link"]
+    F --> D["Detect → Log"]
+```
+
+Birds of Play runs the selected detector once per usable frame. The overlay and future tracker reuse the same [saved boxes, scores and classes](DATA.md#detection-records). Reviewers can replay predictions without running inference again.
+
+<details>
+<summary>How do we find the original frame?</summary>
+
+Keep the segment reference with its source, sequence, frame index and media timestamp. A wall-clock lookup can land on a neighboring frame. Reopen the retained segment and verify the frame before using a crop for recognition or training.
+
+Treat a segment boundary as a file change. Continue the same sequence only when timing and frame order remain continuous. Record missing footage as a gap and start a new sequence when continuity breaks.
+
+</details>
 
 <details>
 <summary>How do gaps and restarts affect frame order?</summary>

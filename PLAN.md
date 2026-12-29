@@ -41,6 +41,12 @@ A track follows one object. A visit measures occupancy of a region. Two objects 
 
 Prefer local processing. Distribute work across [compatible environments](ARCHITECTURE.md#workload-placement) as resources and data permissions allow. Support [four processing priorities](ARCHITECTURE.md#processing-priorities) as the platform grows.
 
+### Camera recording
+
+**Use standalone MediaMTX for camera streams, recording and playback.** Birds of Play owns detection, tracking and learning. In the [recorder comparison](https://github.com/louisbove84/birds_of_play/issues/47#issuecomment-8161253208), MediaMTX preserved the same frames as OpenNVR with less memory and CPU. We can revisit OpenNVR if we need its operator interface.
+
+Keep Stage 1 offline. Existing video files need no recorder. When we connect cameras, feed [completed segments](ARCHITECTURE.md#how-camera-recordings-enter-the-pipeline) through the same detector first. Verify frame references and gaps across reconnects before adding real-time processing.
+
 <a name="indoor-mvp"></a>
 
 ## Separate camera experiment
