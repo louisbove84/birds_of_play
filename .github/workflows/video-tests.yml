@@ -10,32 +10,79 @@ permissions:
   contents: read
 
 jobs:
+  # The default pull_request checkout tests the proposed merge with main.
   lint:
-    name: Ruff video code and complexity
+    name: Ruff lint, formatting and actionlint
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - &python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.13"
-      - name: Check Python errors and complex functions
+      - name: Validate all GitHub Actions workflows
+        run: |
+          archive="$RUNNER_TEMP/actionlint.tar.gz"
+          curl -fsSL --retry 3 -o "$archive" \
+            https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  $archive" | sha256sum -c -
+          tar -xzf "$archive" -C "$RUNNER_TEMP" actionlint
+          "$RUNNER_TEMP/actionlint"
+      - name: Check Python errors, complexity and formatting
         run: |
           python -m pip install --only-binary=:all: '.[dev]'
           ruff check --output-format=github video tests/video
+          ruff format --check video tests/video
+
+  types:
+    name: mypy video and test code
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - *python
+      - &install-quality
+        name: Install video and quality tools in a clean environment
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --only-binary=:all: '.[dev]' --group quality
+      - run: .venv/bin/mypy video tests/video
+
+  audit:
+    name: pip-audit Python dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - *checkout
+      - *python
+      - *install-quality
+      - name: Audit installed runtime, development and quality dependencies
+        run: |
+          .venv/bin/python -m pip list --format freeze --exclude pip --exclude birds-of-play-video > deps.txt
+          .venv/bin/pip-audit --strict --no-deps --disable-pip -r deps.txt -f json -o audit.json || status=$?
+          # Only the unpatched Pillow ImageMath advisory is outside the video code path.
+          # Fail closed on an incomplete report, another finding or an available fix.
+          jq -e --argjson status "${status:-0}" '
+            (.dependencies | length > 0) and
+            all(.dependencies[]; has("version") and (.vulns | type == "array")) and
+            ([.dependencies[] | . as $pkg | .vulns[] | [$pkg.name, $pkg.version, .id, .fix_versions]] |
+              ($status == 0 and length == 0) or
+              ($status == 1 and . == [["pillow", "13.0.0", "CVE-2026-137940", []]]))
+          ' audit.json
+          if [[ ${status:-0} == 1 ]]; then
+            echo "::warning::Pillow 13.0.0 CVE-2026-137940 is unpatched. Video does not use ImageMath."
+          fi
 
   video:
     name: Frame reader and detection
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
+      - *checkout
       - name: Fetch only the two review fixtures
         run: git lfs pull --include="tests/video/fixtures/frames/numbered.mp4,tests/video/fixtures/detection/ducks.mp4"
       - name: Test offline video and compare the saved replay in Docker
@@ -62,20 +109,15 @@ jobs:
 
   inspect:
     name: ML inspection and video wheel
-    needs: [lint, video]
+    needs: [lint, types, audit, video]
     outputs:
       archive: ${{ steps.archive.outputs.artifact-id }}
       image_id: ${{ steps.runtime.outputs.image_id }}
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.event.pull_request.head.sha || github.sha }}
-          persist-credentials: false
-      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.13"
+      - *checkout
+      - *python
       - name: Build the runtime and extract its installed wheel
         id: runtime
         run: |
@@ -128,9 +170,24 @@ jobs:
           compression-level: 0
           if-no-files-found: error
 
+  gate:
+    name: PR Quality Gate
+    needs: [lint, types, audit, video, inspect]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: Require every prerequisite to succeed
+        env:
+          RESULTS: ${{ toJSON(needs.*.result) }}
+        run: |
+          echo "$RESULTS"
+          jq -e 'length > 0 and all(.[]; . == "success")' <<< "$RESULTS"
+
   publish:
     name: Publish the tested video image to GHCR
-    needs: inspect
+    needs: [inspect, gate]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
