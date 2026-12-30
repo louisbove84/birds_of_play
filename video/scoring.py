@@ -22,6 +22,7 @@ def average_precision(hits: list[bool], positives: int) -> float | None:
 
 
 def score_class(target, frames, labels, predictions, confidence, iou):
+    """Match predictions in confidence order to the best unused label in each frame."""
     remaining = {
         f: {i: obj["box"] for i, obj in enumerate(labels[f]["boxes"]) if obj["class"] == target}
         for f in frames
@@ -69,7 +70,8 @@ def score_class(target, frames, labels, predictions, confidence, iou):
     }
 
 
-def score(config: dict, frames: list[int], labels: dict, predictions: dict) -> dict:
+def score_all_classes(config: dict, frames: list[int], labels: dict, predictions: dict) -> dict:
+    """Calculate per-class metrics and average precision across classes with labels."""
     classes = {
         target: score_class(
             target,

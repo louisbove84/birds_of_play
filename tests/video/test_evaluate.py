@@ -15,16 +15,19 @@ EXAMPLE = Path(__file__).parent / "fixtures" / "evaluation"
 
 class EvaluationTests(unittest.TestCase):
     def setUp(self):
+        """Copy the synthetic labels and saved runs so each test can change them safely."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = copytree(EXAMPLE, Path(temp.name) / "example")
         self.config = self.root / "evaluation.json"
 
-    def configure(self, **changes):
+    def update_evaluation_config(self, **changes):
+        """Override selected fields in this test's copy of the evaluation file."""
         config = json.loads(self.config.read_text())
         self.config.write_text(json.dumps(config | changes))
 
     def test_cli_compares_only_common_reviewed_frames_and_preserves_results(self):
+        """Exclude gaps and incomplete reviews across runs and refuse to overwrite results."""
         output = self.root / "results.json"
         with redirect_stdout(StringIO()):
             main([str(self.config), str(output)])
@@ -44,6 +47,7 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(output.read_bytes(), original)
 
     def test_ranked_duplicates_empty_frame_and_wrong_class_have_distinct_costs(self):
+        """Check precision, recall and ranking penalties against hand-counted mistakes."""
         run = evaluate(self.config)["runs"]["baseline"]
         car, dog, person = (run["per_class"][name] for name in ("car", "dog", "person"))
         self.assertEqual((car["tp"], car["fp"], car["fn"]), (1, 2, 1))
@@ -65,22 +69,24 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual(car["ap"], 0.25)
         self.assertEqual(run["map_at_iou"], 0.125)
 
-    def test_same_saved_run_at_different_thresholds(self):
-        self.configure(classes=["car"], runs={"one": "candidate"})
+    def test_rescoring_saved_predictions_respects_threshold_boundaries(self):
+        """Rescore fixed predictions at and around the confidence and overlap boundaries."""
+        self.update_evaluation_config(classes=["car"], runs={"one": "candidate"})
         for confidence, iou, expected in [
             (0.5, 0.5, (2, 0, 0)),
             (0.51, 0.5, (1, 0, 1)),
             (0.5, 0.51, (1, 1, 1)),
         ]:
             with self.subTest(confidence=confidence, iou=iou):
-                self.configure(confidence_threshold=confidence, iou_threshold=iou)
+                self.update_evaluation_config(confidence_threshold=confidence, iou_threshold=iou)
                 car = evaluate(self.config)["runs"]["one"]["per_class"]["car"]
                 self.assertEqual((car["tp"], car["fp"], car["fn"]), expected)
                 if confidence == 0.5:
                     self.assertEqual(car["predictions"][1]["best_available_iou"], 0.5)
 
     def test_new_class_and_two_overlapping_objects_use_best_remaining_label(self):
-        self.configure(classes=["widget"], runs={"custom": "candidate"})
+        """Match each prediction once even when two objects of a custom class overlap."""
+        self.update_evaluation_config(classes=["widget"], runs={"custom": "candidate"})
         for path in (
             self.root / "candidate/run.json",
             self.root / "candidate/frames.jsonl",
@@ -101,6 +107,7 @@ class EvaluationTests(unittest.TestCase):
         self.assertEqual([p["label_index"] for p in result["predictions"]], [1, 0])
 
     def test_rejects_unsupported_or_impossible_scoring_requests(self):
+        """Reject unknown fields, invalid thresholds and classes missing from review."""
         cases: list[tuple[dict, str]] = [
             ({"classes": ["missing"]}, "not reviewed"),
             ({"confidence_threshold": 0.1}, "lower saved"),
@@ -111,10 +118,11 @@ class EvaluationTests(unittest.TestCase):
         for changes, message in cases:
             with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, message):
                 self.config.write_bytes((EXAMPLE / "evaluation.json").read_bytes())
-                self.configure(**changes)
+                self.update_evaluation_config(**changes)
                 evaluate(self.config)
 
     def test_rejects_target_excluded_by_the_saved_detector(self):
+        """A run filtered to other classes cannot establish misses for a requested class."""
         path = self.root / "candidate/run.json"
         manifest = json.loads(path.read_text())
         manifest["detector"]["classes"].remove("dog")
@@ -123,6 +131,7 @@ class EvaluationTests(unittest.TestCase):
             evaluate(self.config)
 
     def test_rejects_mismatched_evidence_instead_of_counting_a_miss(self):
+        """Reject broken links between frames, labels and predictions before scoring."""
         for file, field, value, message in [
             ("labels.jsonl", "source_sha256", "a" * 64, "source mismatch"),
             ("labels.jsonl", "width", 101, "Size mismatch"),
