@@ -13,6 +13,8 @@ from PIL import Image
 
 @dataclass(frozen=True)
 class Reference:
+    """Identify one frame by recording, index, media time and original dimensions."""
+
     source_id: str
     sequence_id: str
     frame_index: int
@@ -23,6 +25,8 @@ class Reference:
 
 @dataclass
 class Frame:
+    """Pair a frame reference with decoded pixels or the reason they are missing."""
+
     ref: Reference
     image: Image.Image | None
     reason: str | None = None
@@ -44,7 +48,8 @@ class Resize:
         )
 
 
-def prepare(image: Image.Image, side: int) -> tuple[Image.Image, Resize]:
+def resize_and_pad(image: Image.Image, side: int) -> tuple[Image.Image, Resize]:
+    """Fit an image into a square and return the transform back to source pixels."""
     if side <= 0:
         raise ValueError("Input size must be positive")
     longest = max(image.size)
@@ -54,7 +59,8 @@ def prepare(image: Image.Image, side: int) -> tuple[Image.Image, Resize]:
     return canvas, Resize(image.size, size, side)
 
 
-def _ordered(container, stream):
+def _decode_in_presentation_order(container, stream):
+    """Yield images and known decode failures in presentation order."""
     # A packet error can arrive *before* earlier B-frames leave the decoder.
     # Queue only failures with known presentation times, never synthesize
     # missing frames from the nominal rate (which can vary within a clip).
@@ -87,6 +93,7 @@ def _ordered(container, stream):
 
 
 def elapsed_ms(time: Fraction | None, start: Fraction | None) -> float | None:
+    """Return milliseconds from the start, or None if either timestamp is unknown."""
     if time is None or start is None:
         return None
     return round(float((time - start) * 1000), 6)
@@ -94,17 +101,22 @@ def elapsed_ms(time: Fraction | None, start: Fraction | None) -> float | None:
 
 @dataclass(frozen=True)
 class Recording:
+    """A local clip and the identifiers used to find its frames in saved logs."""
+
     path: Path
     source_id: str
     sequence_id: str
 
     def frames(self):
+        """Read the first video stream, giving each image or gap a stable frame index."""
         with av.open(str(self.path), options={"protocol_whitelist": "file"}) as container:
             if not container.streams.video:
                 raise ValueError("Recording has no video stream")
             stream = container.streams.video[0]
             start = None if stream.start_time is None else stream.start_time * stream.time_base
-            for index, (time, image, reason) in enumerate(_ordered(container, stream)):
+            for index, (time, image, reason) in enumerate(
+                _decode_in_presentation_order(container, stream)
+            ):
                 if index == 0 and start is None:
                     start = time
                 width, height = (
@@ -118,6 +130,7 @@ class Recording:
                 yield Frame(ref, image, reason)
 
     def reopen(self, ref: Reference) -> Frame:
+        """Decode a saved frame again and reject changes to its reference metadata."""
         if (ref.source_id, ref.sequence_id) != (self.source_id, self.sequence_id):
             raise ValueError("Different recording")
         for frame in self.frames():
@@ -129,6 +142,7 @@ class Recording:
 
 
 def main():
+    """Print one JSON record per frame, including the reason for any gap."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("clip", type=Path)
     parser.add_argument("--source", required=True)
@@ -137,6 +151,9 @@ def main():
     for frame in Recording(args.clip, args.source, args.sequence).frames():
         print(json.dumps({**asdict(frame.ref), "reason": frame.reason}))
 
+
+# Preserve existing Python imports.
+prepare = resize_and_pad
 
 if __name__ == "__main__":
     main()

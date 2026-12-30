@@ -8,6 +8,7 @@ from tests.video import onnx_security
 
 class OnnxSecurityTests(unittest.TestCase):
     def test_wrong_digest_stops_before_scanner(self):
+        """A model with the wrong hash must never reach the scanner."""
         with (
             TemporaryDirectory() as directory,
             patch.object(onnx_security.subprocess, "run") as run,
@@ -20,6 +21,7 @@ class OnnxSecurityTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_require_complete_clean_onnx_scan(self):
+        """Vary one scan result at a time to catch findings or partial coverage."""
         clean = dict(
             success=True,
             has_errors=False,
@@ -32,7 +34,7 @@ class OnnxSecurityTests(unittest.TestCase):
             passed_checks=10,
             failed_checks=0,
         )
-        onnx_security.check_scan(clean, 42)
+        onnx_security.validate_onnx_scan(clean, 42)
         for change in (
             dict(success=False),
             dict(has_errors=True),
@@ -46,4 +48,4 @@ class OnnxSecurityTests(unittest.TestCase):
             dict(total_checks=0, passed_checks=0),
         ):
             with self.subTest(change=change), self.assertRaises(ValueError):
-                onnx_security.check_scan(clean | change, 42)
+                onnx_security.validate_onnx_scan(clean | change, 42)

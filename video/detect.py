@@ -15,6 +15,8 @@ from .frames import Recording
 
 
 class RunManifest(TypedDict):
+    """Tie a completed prediction log to its recording, detector settings and frame counts."""
+
     run_id: str
     source_id: str
     sequence_id: str
@@ -29,7 +31,9 @@ class Detector(Protocol):
 
     settings: dict
 
-    def predict(self, image: Image.Image) -> list[dict]: ...
+    def predict(self, image: Image.Image) -> list[dict]:
+        """Return class names, confidence scores and boxes in original image pixels."""
+        ...
 
 
 def load_detector(args, plugins) -> Detector:
@@ -54,7 +58,7 @@ def load_detector(args, plugins) -> Detector:
 
 
 def checked_predictions(detector, image):
-    """Treat malformed adapter output as a gap, never as an empty observation."""
+    """Validate and normalize predictions so the caller can log invalid output as a gap."""
     boxes = detector.predict(image)
     if not isinstance(boxes, list):
         raise ValueError("Expected a list of detections")
@@ -82,17 +86,21 @@ def checked_predictions(detector, image):
     return records
 
 
-def digest(path: Path) -> str:
+def file_sha256(path: Path) -> str:
+    """Compute the file hash used to verify the recording during replay."""
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
 
-def run(recording: Recording, detector: Detector, output: Path, *, adapter=None) -> RunManifest:
+def detect_recording(
+    recording: Recording, detector: Detector, output: Path, *, adapter=None
+) -> RunManifest:
+    """Log detections or gaps for each frame and save a manifest if any frame succeeded."""
     manifest: RunManifest = {
         "run_id": uuid4().hex,
         "source_id": recording.source_id,
         "sequence_id": recording.sequence_id,
-        "source_sha256": digest(recording.path),
+        "source_sha256": file_sha256(recording.path),
         "detector": dict(detector.settings),
         "frames": 0,
         "gaps": 0,
@@ -128,6 +136,7 @@ def run(recording: Recording, detector: Detector, output: Path, *, adapter=None)
 
 
 def main(argv=None):
+    """Run the selected adapter on a clip and print the frame and gap counts."""
     plugins = entry_points(group="birds_of_play.detectors")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("clip", type=Path)
@@ -150,9 +159,13 @@ def main(argv=None):
     except (ImportError, AttributeError, TypeError, ValueError, OSError) as exc:
         parser.error(f"Cannot load detector {args.detector!r}: {exc}")
     recording = Recording(args.clip, args.source, args.sequence)
-    result = run(recording, detector, args.output, adapter=args.detector)
+    result = detect_recording(recording, detector, args.output, adapter=args.detector)
     print(f"{result['frames']} frames, {result['gaps']} gaps")
 
+
+# Preserve existing Python imports.
+digest = file_sha256
+run = detect_recording
 
 if __name__ == "__main__":
     main()

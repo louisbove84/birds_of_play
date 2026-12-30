@@ -12,9 +12,9 @@ import av
 import numpy as np
 from PIL import Image
 
-from video.detect import main, run
+from video.detect import detect_recording, main
 from video.frames import Recording
-from video.render import annotated, render
+from video.render import iter_annotated_frames, render
 
 CLIP = Recording(Path(__file__).parent / "fixtures/frames/numbered.mp4", "synthetic", "numbered")
 
@@ -24,6 +24,7 @@ class FakeDetector:
     calls = 0
 
     def predict(self, image):
+        """Return two boxes on call one, fail on call three and otherwise return an empty list."""
         self.calls += 1
         if self.calls == 1:
             return [
@@ -37,12 +38,14 @@ class FakeDetector:
 
 class SelectionTests(unittest.TestCase):
     def setUp(self):
+        """Reserve temporary paths for the fake weights and detector outputs."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.model = self.root / "weights"
 
-    def invoke(self, output, *options):
+    def run_detection_cli(self, output, *options):
+        """Run the detection CLI on the numbered clip with fixed thresholds."""
         with redirect_stdout(StringIO()):
             main(
                 [
@@ -63,7 +66,8 @@ class SelectionTests(unittest.TestCase):
                 ]
             )
 
-    def test_default_explicit_and_alternate_use_the_same_log_and_replay(self):
+    def test_builtin_and_plugin_detectors_share_the_replay_format(self):
+        """All three adapter choices must receive the same settings and produce replayable logs."""
         plugin = EntryPoint(
             name="alternate", value=f"{__name__}:alternate", group="birds_of_play.detectors"
         )
@@ -76,7 +80,7 @@ class SelectionTests(unittest.TestCase):
             for name in ("default", "yolox", "alternate"):
                 output = self.root / name
                 options = [] if name == "default" else ["--detector", name]
-                self.invoke(output, *options)
+                self.run_detection_cli(output, *options)
                 manifest = json.loads((output / "run.json").read_text())
                 expected = "yolox" if name == "default" else name
                 self.assertEqual(manifest["detector"]["adapter"], expected)
@@ -85,7 +89,7 @@ class SelectionTests(unittest.TestCase):
                 rows = [json.loads(line) for line in log.read_text().splitlines()]
                 for row in rows:
                     self.assertEqual(row.pop("run_id"), manifest["run_id"])
-                self.assertEqual(len(list(annotated(CLIP.path, output))), 10)
+                self.assertEqual(len(list(iter_annotated_frames(CLIP.path, output))), 10)
                 results.append(rows)
             discover.assert_called_with(group="birds_of_play.detectors")
             self.assertEqual(builtin.call_count, 2)
@@ -96,6 +100,7 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(results[0], results[2])
 
     def test_unknown_duplicate_and_broken_adapters_fail_before_writing(self):
+        """Invalid adapter selection must leave the output directory untouched."""
         bad = EntryPoint(
             name="broken", value="missing_adapter:load", group="birds_of_play.detectors"
         )
@@ -112,7 +117,7 @@ class SelectionTests(unittest.TestCase):
                 patch("video.detect.entry_points", return_value=EntryPoints(entries)),
             ):
                 with self.assertRaises(SystemExit) as exc:
-                    self.invoke(output, "--detector", name)
+                    self.run_detection_cli(output, "--detector", name)
                 self.assertEqual(exc.exception.code, 2)
                 self.assertIn(message, error.getvalue())
                 self.assertFalse(output.exists())
@@ -120,16 +125,18 @@ class SelectionTests(unittest.TestCase):
 
 class DetectionTests(unittest.TestCase):
     def setUp(self):
+        """Run the fake detector once and load its saved frame records for inspection."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.output = self.root / "run"
         self.detector = FakeDetector()
-        self.manifest = run(CLIP, self.detector, self.output)
+        self.manifest = detect_recording(CLIP, self.detector, self.output)
         self.log = self.output / "frames.jsonl"
         self.records = [json.loads(line) for line in self.log.read_text().splitlines()]
 
-    def test_separate_empty_and_failed_inference(self):
+    def test_empty_detections_are_distinct_from_inference_gaps(self):
+        """An empty list means the detector saw nothing. A failure must record a gap."""
         self.assertEqual(self.manifest["gaps"], 1)
         self.assertEqual(self.manifest["frames"], 10)
         self.assertEqual(self.detector.calls, 10)
@@ -141,6 +148,7 @@ class DetectionTests(unittest.TestCase):
         self.assertTrue(all(r["run_id"] == self.manifest["run_id"] for r in self.records))
 
     def test_failed_decode_skips_inference(self):
+        """A damaged frame keeps its place in the log without calling the detector."""
         data = bytearray(CLIP.path.read_bytes())
         spec = json.loads(CLIP.path.with_suffix(".json").read_text())["corruption"]
         offset = spec["offset_bytes"]
@@ -149,7 +157,7 @@ class DetectionTests(unittest.TestCase):
         damaged.path.write_bytes(data)
         adapter = FakeDetector()
         directory = self.root / "damaged"
-        run(damaged, adapter, directory)
+        detect_recording(damaged, adapter, directory)
         self.assertEqual(adapter.calls, 9)
         rec = json.loads((directory / "frames.jsonl").read_text().splitlines()[2])
         self.assertEqual(
@@ -157,6 +165,7 @@ class DetectionTests(unittest.TestCase):
         )
 
     def test_replay_without_inference(self):
+        """Check PNG box positions and MP4 timing without any extra detector calls."""
         png, mp4 = self.root / "frame.png", self.root / "overlay.mp4"
         render(CLIP.path, self.output, png, 0)
         render(CLIP.path, self.output, mp4)
@@ -174,24 +183,27 @@ class DetectionTests(unittest.TestCase):
                 self.assertLess(delta[50:75, 220:290].mean(), 18)
 
     def test_incomplete_or_mismatched_logs_rejected(self):
+        """Refuse missing, reordered or extra rows and a changed source clip."""
         lines = self.log.read_text().splitlines(True)
         for invalid in (lines[:-1], lines[::-1], lines + lines[:1]):
             self.log.write_text("".join(invalid))
             with self.assertRaises(ValueError):
-                list(annotated(CLIP.path, self.output))
+                list(iter_annotated_frames(CLIP.path, self.output))
         with self.assertRaises(ValueError):
-            list(annotated(self.log, self.output))
+            list(iter_annotated_frames(self.log, self.output))
 
-    def test_no_overwrite(self):
+    def test_detection_and_replay_refuse_existing_output(self):
+        """Protect both an existing run directory and an existing render destination."""
         with self.assertRaises(FileExistsError):
-            run(CLIP, self.detector, self.output)
+            detect_recording(CLIP, self.detector, self.output)
         with self.assertRaises(FileExistsError):
             render(CLIP.path, self.output, self.log)
 
     def test_invalid_predictions_become_gaps(self):
+        """Missing predictions and out-of-bounds boxes must leave later frames usable."""
         output = self.root / "invalid"
         outside = {"class": "dog", "confidence": 0.9, "box": [-1, 4, 10, 20]}
         with patch.object(self.detector, "predict", side_effect=[None, [outside]] + [[]] * 8):
-            self.assertEqual(run(CLIP, self.detector, output)["gaps"], 2)
+            self.assertEqual(detect_recording(CLIP, self.detector, output)["gaps"], 2)
         rows = [json.loads(line) for line in (output / "frames.jsonl").read_text().splitlines()]
         self.assertEqual([row["detections"] for row in rows[:3]], [None, None, []])

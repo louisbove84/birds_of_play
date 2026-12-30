@@ -9,6 +9,7 @@ import coverage
 
 
 def main():
+    """Report branch coverage and fail if the suite fails or runs no unskipped tests."""
     measured = coverage.Coverage()
     with measured.collect():
         suite = unittest.defaultTestLoader.discover("tests/video")

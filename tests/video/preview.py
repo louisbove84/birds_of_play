@@ -7,7 +7,7 @@ from shutil import copyfile
 from PIL import GifImagePlugin, Image, ImageDraw, ImageFont, ImageSequence
 
 from video.frames import Recording
-from video.render import overlay
+from video.render import draw_detection_overlay
 
 FIXTURE = Path(__file__).parent / "fixtures" / "detection"
 REFERENCE = Path("docs/assets/detection/replay.gif")
@@ -17,7 +17,8 @@ FRAMES = range(720, 853, 12)
 NOTES = {720: "Both birds detected", 780: "Left bird missed", 840: "Extra box on the ground"}
 
 
-def card(image, record, step):
+def make_preview_card(image, record, step):
+    """Add a frame number, box count and review note to one preview image."""
     index = record["frame_index"]
     count = len(record["detections"])
     panel = Image.new("RGB", (480, 322), "#101c2b")
@@ -45,7 +46,8 @@ def card(image, record, step):
     return panel
 
 
-def generate(directory):
+def generate_preview(directory):
+    """Build the review GIF, comparison image and log from saved predictions."""
     directory.mkdir(parents=True, exist_ok=True)
     log = FIXTURE / "predictions.jsonl"
     records = [json.loads(line) for line in log.read_text().splitlines()]
@@ -59,8 +61,8 @@ def generate(directory):
             or record["status"] != "ok"
         ):
             raise ValueError(f"Unexpected input at source frame {index}")
-        result = overlay(frame.image, record)
-        cards.append(card(result, record, step))
+        result = draw_detection_overlay(frame.image, record)
+        cards.append(make_preview_card(result, record, step))
         durations.append(1400 if index in NOTES else 260)
         if index == 840:
             pair = Image.new("RGB", (640, 960))
@@ -78,7 +80,7 @@ def generate(directory):
     copyfile(log, directory / "predictions.jsonl")
 
 
-def check(preview, expected=REFERENCE):
+def verify_preview(preview, expected=REFERENCE):
     """Compare the images a reviewer sees, tolerating small codec differences."""
     import numpy as np
 
@@ -100,6 +102,6 @@ def check(preview, expected=REFERENCE):
 
 
 if __name__ == "__main__":
-    generate(OUTPUT)
-    check(OUTPUT / "replay.gif")
+    generate_preview(OUTPUT)
+    verify_preview(OUTPUT / "replay.gif")
     print(f"Verified {len(FRAMES)} replay frames against {REFERENCE}")

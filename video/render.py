@@ -9,11 +9,12 @@ from pathlib import Path
 import av
 from PIL import Image, ImageDraw, ImageFont
 
-from .detect import digest
+from .detect import file_sha256
 from .frames import Recording
 
 
-def overlay(image, record):
+def draw_detection_overlay(image, record):
+    """Draw the saved boxes and scores or explain why this frame has no prediction."""
     canvas = image.copy() if image else Image.new("RGB", (record["width"], record["height"]))
     draw = ImageDraw.Draw(canvas)
     font_size = max(13, min(28, canvas.width // 40))
@@ -44,9 +45,10 @@ def overlay(image, record):
     return canvas
 
 
-def annotated(clip, directory):
+def iter_annotated_frames(clip, directory):
+    """Match log entries to source frames and yield each reference with its overlay."""
     manifest = json.loads((directory / "run.json").read_text())
-    if digest(clip) != manifest["source_sha256"]:
+    if file_sha256(clip) != manifest["source_sha256"]:
         raise ValueError("Source recording changed")
     recording = Recording(clip, manifest["source_id"], manifest["sequence_id"])
     count = 0
@@ -59,12 +61,13 @@ def annotated(clip, directory):
             if frame.reason and record["status"] != "gap":
                 raise ValueError("Source frame no longer decodes")
             count += 1
-            yield frame.ref, overlay(frame.image, record)
+            yield frame.ref, draw_detection_overlay(frame.image, record)
     if count != manifest["frames"]:
         raise ValueError("Incomplete prediction log")
 
 
 def write_video(frames, output, rate):
+    """Encode a silent MP4 using the original presentation times."""
     # Use media time rather than an assumed frame rate. Never silently speed
     # up a recording with unknown timestamps. PNG replay still works for it.
     clock = Fraction(1, 90000)
@@ -96,7 +99,8 @@ def write_video(frames, output, rate):
 
 
 def render(clip, directory, output, index=None):
-    frames = annotated(clip, directory)
+    """Replay saved predictions as a video or a single PNG without running a detector."""
+    frames = iter_annotated_frames(clip, directory)
     with output.open("xb") as file:
         try:
             if index is None:
@@ -120,6 +124,7 @@ def render(clip, directory, output, index=None):
 
 
 def main():
+    """Read a clip and run directory, then render the requested video or frame."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("clip", type=Path)
     parser.add_argument("directory", type=Path)
@@ -128,6 +133,10 @@ def main():
     args = parser.parse_args()
     render(args.clip, args.directory, args.output, args.frame)
 
+
+# Preserve existing Python imports.
+overlay = draw_detection_overlay
+annotated = iter_annotated_frames
 
 if __name__ == "__main__":
     main()
