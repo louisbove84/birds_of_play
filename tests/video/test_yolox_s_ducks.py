@@ -2,7 +2,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-from tests.video import yolox_s_ducks as ducks
+from tools.ml import yolox_s_ducks as ducks
 
 
 class YoloXSDucksTests(unittest.TestCase):
