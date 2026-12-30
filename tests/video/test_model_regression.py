@@ -13,18 +13,22 @@ from tests.video import model_regression as regression
 
 class RegressionCases(unittest.TestCase):
     def test_checked_in_cases_have_reviewed_references_and_a_linux_ci_target(self):
+        """Every case must have a Linux CI baseline and all listed reference files."""
         configs = sorted((regression.FIXTURES / "regression").glob("*.json"))
         self.assertTrue(configs, "CI needs at least one regression case")
         for config in configs:
             with self.subTest(case=config.stem):
                 case = regression.load_case(config)
-                self.assertEqual(case.baseline("local:test").name, "linux-x86_64.jsonl")
+                self.assertEqual(
+                    case.baseline_for_platform("local:test").name, "linux-x86_64.jsonl"
+                )
                 for path in case.baselines.values():
-                    self.assertTrue(regression.fixture(path).is_file(), path)
+                    self.assertTrue(regression.resolve_fixture_path(path).is_file(), path)
 
 
 class SyntheticRegression(unittest.TestCase):
     def setUp(self):
+        """Create a synthetic clip, two platform references and a custom detector case."""
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name).resolve()
@@ -52,23 +56,27 @@ class SyntheticRegression(unittest.TestCase):
         )
 
     def test_target_follows_execution_platform_and_rejects_swapped_references(self):
+        """Distinguish native Mac and Docker runs and reject unknown or swapped baselines."""
         with (
             patch("platform.system", return_value="Darwin"),
             patch("platform.machine", return_value="arm64"),
         ):
-            self.assertEqual(self.case.baseline(None), self.root / "macos-arm64.jsonl")
-            self.assertEqual(self.case.baseline("local:test"), self.root / "linux-x86_64.jsonl")
+            self.assertEqual(self.case.baseline_for_platform(None), self.root / "macos-arm64.jsonl")
+            self.assertEqual(
+                self.case.baseline_for_platform("local:test"), self.root / "linux-x86_64.jsonl"
+            )
         with (
             patch("platform.system", return_value="Linux"),
             patch("platform.machine", return_value="arm64"),
         ):
             with self.assertRaisesRegex(ValueError, "No reviewed baseline"):
-                self.case.baseline(None)
+                self.case.baseline_for_platform(None)
         swapped = {"linux-x86_64": "macos-arm64.jsonl", "macos-arm64": "linux-x86_64.jsonl"}
         with self.assertRaisesRegex(ValueError, "filename must match"):
             replace(self.case, baselines=swapped)
 
     def test_unverified_clip_or_failed_scan_prevents_inference(self):
+        """A clip mismatch must stop the scan and a failed scan must stop the detector."""
         for image in (None, "local:test"):
             with (
                 self.subTest(image=image),
@@ -78,7 +86,7 @@ class SyntheticRegression(unittest.TestCase):
                 patch.object(regression.subprocess, "run") as run,
             ):
                 with self.assertRaisesRegex(ValueError, "Clip SHA-256 mismatch"):
-                    regression.inspect_case(
+                    regression.run_regression_case(
                         replace(self.case, clip_sha256="b" * 64),
                         "scanner",
                         self.root,
@@ -87,16 +95,18 @@ class SyntheticRegression(unittest.TestCase):
                     )
                 scan.assert_not_called()
                 with self.assertRaisesRegex(ValueError, "failed scan"):
-                    regression.inspect_case(
+                    regression.run_regression_case(
                         self.case, "scanner", self.root, model=Path("model.onnx"), image=image
                     )
                 run.assert_not_called()
 
     def test_nonfinite_tolerance_cannot_disable_drift_check(self):
+        """Reject a nonfinite tolerance before it can mask prediction changes."""
         with self.assertRaisesRegex(ValueError, "finite"):
             replace(self.case, tolerances={"pixels": float("inf"), "confidence": 0.01})
 
     def test_custom_settings_drive_inference_and_comparison(self):
+        """Check that custom classes, thresholds and tolerances reach the right steps."""
         config = self.root / "alternative.json"
         config.write_text(json.dumps(asdict(self.case)))
         case = regression.load_case(config)
@@ -128,8 +138,8 @@ class SyntheticRegression(unittest.TestCase):
         actual = dict(expected, box=[0, 0, 20.4, 20], confidence=0.809)
         row = {"frame_index": 0, "status": "ok", "width": 80, "height": 40, "detections": [actual]}
         (self.root / "frames.jsonl").write_text(json.dumps(row))
-        self.assertEqual(regression.compare_run(case, self.root, baseline), 1)
+        self.assertEqual(regression.compare_run_to_baseline(case, self.root, baseline), 1)
         for key, limit in [("pixels", 0.3), ("confidence", 0.008)]:
             strict = replace(case, tolerances=case.tolerances | {key: limit})
             with self.subTest(key=key), self.assertRaisesRegex(ValueError, "Frame 0, detection 0"):
-                regression.compare_run(strict, self.root, baseline)
+                regression.compare_run_to_baseline(strict, self.root, baseline)

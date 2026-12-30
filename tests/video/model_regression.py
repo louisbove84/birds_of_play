@@ -21,7 +21,8 @@ ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests/video/fixtures"
 
 
-def fixture(path: str) -> Path:
+def resolve_fixture_path(path: str) -> Path:
+    """Resolve a relative path and reject attempts to leave the fixture directory."""
     file = (FIXTURES / path).resolve()
     if (
         not file.is_relative_to(FIXTURES)
@@ -32,7 +33,8 @@ def fixture(path: str) -> Path:
     return file
 
 
-def unique_fields(pairs):
+def reject_duplicate_fields(pairs):
+    """Reject repeated JSON fields before a later value can replace an earlier one."""
     result = {}
     for key, value in pairs:
         if key in result:
@@ -41,7 +43,8 @@ def unique_fields(pairs):
     return result
 
 
-def check_settings(confidence, nms, tolerances):
+def validate_thresholds_and_tolerances(confidence, nms, tolerances):
+    """Check detector thresholds and allowed score and pixel differences."""
     if not isinstance(tolerances, dict) or set(tolerances) != {"confidence", "pixels"}:
         raise ValueError("Expected confidence and pixels tolerances")
     for value in (confidence, nms, *tolerances.values()):
@@ -53,6 +56,8 @@ def check_settings(confidence, nms, tolerances):
 
 @dataclass(frozen=True)
 class Case:
+    """Describe one detector run and its reviewed predictions for each platform."""
+
     detector: str
     model_url: str
     model_sha256: str
@@ -70,6 +75,7 @@ class Case:
     baselines: dict[str, str]
 
     def __post_init__(self):
+        """Validate the class list, recording identifiers and expected frame geometry."""
         if (
             not isinstance(self.classes, list)
             or not self.classes
@@ -82,11 +88,12 @@ class Case:
         for value in (self.expected_frames, self.width, self.height):
             if type(value) is not int or value <= 0:
                 raise ValueError("Frame count and dimensions must be positive integers")
-        check_settings(self.confidence, self.nms, self.tolerances)
-        self.check_inputs()
+        validate_thresholds_and_tolerances(self.confidence, self.nms, self.tolerances)
+        self.validate_input_references()
 
-    def check_inputs(self):
-        fixture(self.clip)
+    def validate_input_references(self):
+        """Check the model URL, hash formats, clip path and platform filenames."""
+        resolve_fixture_path(self.clip)
         url = urlsplit(self.model_url)
         if url.scheme != "https" or not url.hostname or url.username is not None:
             raise ValueError("Expected a public HTTPS model URL")
@@ -96,35 +103,39 @@ class Case:
         if not isinstance(self.baselines, dict) or not self.baselines:
             raise ValueError("Missing platform baselines")
         for key, path in self.baselines.items():
-            if fixture(path).name != f"{key}.jsonl":
+            if resolve_fixture_path(path).name != f"{key}.jsonl":
                 raise ValueError(f"Baseline filename must match platform {key}")
 
-    def baseline(self, image: str | None) -> Path:
+    def baseline_for_platform(self, image: str | None) -> Path:
+        """Select the reference for the platform running inference, including Docker."""
         # Docker runs the Linux x86-64 image even on Apple silicon.
         system = platform.system().lower()
         native = f"{'macos' if system == 'darwin' else system}-{platform.machine()}"
         target = "linux-x86_64" if image else native
         if target not in self.baselines:
             raise ValueError(f"No reviewed baseline for {target}")
-        path = fixture(self.baselines[target])
+        path = resolve_fixture_path(self.baselines[target])
         if not path.is_file():
             raise ValueError(f"Missing baseline: {path.name}")
         return path
 
 
 def load_case(path: Path) -> Case:
-    return Case(**json.loads(path.read_text(), object_pairs_hook=unique_fields))
+    """Read and validate one JSON regression case before running any tools."""
+    return Case(**json.loads(path.read_text(), object_pairs_hook=reject_duplicate_fields))
 
 
-def report(message):
+def report_result(message):
+    """Print a result and include it in the GitHub Actions summary when available."""
     print(message, flush=True)
     if path := os.getenv("GITHUB_STEP_SUMMARY"):
         with open(path, "a") as summary:
             print(message, end="\n\n", file=summary)
 
 
-def fetch_inputs(case, model):
-    clip = fixture(case.clip).relative_to(ROOT)
+def fetch_clip_and_model(case, model):
+    """Fetch the case's clip from Git LFS and download the model over HTTPS."""
+    clip = resolve_fixture_path(case.clip).relative_to(ROOT)
     subprocess.run(["git", "lfs", "pull", f"--include={clip}"], cwd=ROOT, check=True)
     subprocess.run(
         [
@@ -150,7 +161,8 @@ def fetch_inputs(case, model):
 
 
 def run_detector(case, model, output, image):
-    clip = fixture(case.clip)
+    """Run the installed detector with the case settings locally or in Docker."""
+    clip = resolve_fixture_path(case.clip)
     command = [sys.executable]
     if image:
         command = [
@@ -203,7 +215,8 @@ def run_detector(case, model, output, image):
     )
 
 
-def compare_run(case, output, baseline):
+def compare_run_to_baseline(case, output, baseline):
+    """Verify the run metadata and count detections matching the platform baseline."""
     run = json.loads((output / "run.json").read_text())
     detector = run["detector"]
     expected = {
@@ -234,29 +247,31 @@ def compare_run(case, output, baseline):
         )
 
 
-def inspect_case(case, scanner, work, *, model=None, image=None):
-    baseline = case.baseline(image)
+def run_regression_case(case, scanner, work, *, model=None, image=None):
+    """Verify the inputs, scan the model and compare fresh predictions with the baseline."""
+    baseline = case.baseline_for_platform(image)
     if model is None:
         model = work / "model.onnx"
-        fetch_inputs(case, model)
-    with fixture(case.clip).open("rb") as clip:
+        fetch_clip_and_model(case, model)
+    with resolve_fixture_path(case.clip).open("rb") as clip:
         if hashlib.file_digest(clip, "sha256").hexdigest() != case.clip_sha256:
             raise ValueError("Clip SHA-256 mismatch")
     checks = scan_onnx(model, scanner, work / "scan.json", case.model_sha256)
-    report(
+    report_result(
         f"**Security** · {checks} ModelAudit checks passed, no findings. Model SHA-256 `{case.model_sha256}`"
     )
     output = work / "results" / "fresh"
     output.parent.mkdir()
     run_detector(case, model, output, image)
-    total = compare_run(case, output, baseline)
-    report(
+    total = compare_run_to_baseline(case, output, baseline)
+    report_result(
         f"**Fresh inference** · {case.expected_frames} frames, 0 gaps, {total} boxes matched "
         f"`{baseline.name}`. This checks repeatability only."
     )
 
 
 def main():
+    """Run one regression case in a temporary directory using local or fetched weights."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", type=Path)
     parser.add_argument("--scanner", required=True, type=Path)
@@ -269,9 +284,9 @@ def main():
     args = parser.parse_args()
     try:
         case = load_case(args.case)
-        report(f"### Regression · {args.case.stem}")
+        report_result(f"### Regression · {args.case.stem}")
         with TemporaryDirectory() as temp:
-            inspect_case(case, args.scanner, Path(temp), model=args.model, image=args.image)
+            run_regression_case(case, args.scanner, Path(temp), model=args.model, image=args.image)
     except (KeyError, TypeError, ValueError, OSError, subprocess.CalledProcessError) as exc:
         parser.error(f"{args.case}: {exc}")
 
