@@ -1,0 +1,20 @@
+{
+  "detector": "yolox",
+  "model_url": "https://github.com/Megvii-BaseDetection/YOLOX/releases/download/0.1.1rc0/yolox_s.onnx",
+  "model_sha256": "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063",
+  "clip": "detection/ducks.mp4",
+  "clip_sha256": "fa443bb77c3c81ad542c49a4bf8f09805d4e1f232be8e09270dfcfc5891a579d",
+  "source": "commons",
+  "sequence": "ducks",
+  "classes": ["bird"],
+  "confidence": 0.25,
+  "nms": 0.45,
+  "expected_frames": 12,
+  "width": 640,
+  "height": 480,
+  "tolerances": {"confidence": 0.005, "pixels": 1},
+  "baselines": {
+    "linux-x86_64": "detection/yolox-s/ducks/linux-x86_64.jsonl",
+    "macos-arm64": "detection/yolox-s/ducks/macos-arm64.jsonl"
+  }
+}
