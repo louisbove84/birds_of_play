@@ -124,12 +124,12 @@ The [fixture](tests/video/fixtures/detection/) pairs every twelfth source frame 
 
 ### ML inspection and video wheel
 
-After the code, dependency and video checks pass, a separate job builds the Python package and runs two checks on PRs, pushes to `main` and manual runs. Open the Actions summary from the PR comment for the results.
+After the code, dependency and video checks pass, CI builds the runtime and runs every [regression case](tests/video/fixtures/regression/) against the installed wheel. Open the Actions summary for results by case.
 
-1. **Model security.** Verify the official YOLOX-S SHA-256 before parsing it. [ModelAudit](https://github.com/promptfoo/modelaudit) must complete its ONNX scan without findings before inference can start. Scanning covers this model file only.
-2. **Model behavior.** Run the installed wheel on all 12 frames of [ducks.mp4](tests/video/fixtures/detection/ducks.mp4). Compare the 24 bird predictions in score order with the baseline for [Linux x86-64](tests/video/fixtures/detection/yolox-s/ducks/linux-x86_64.jsonl) or [Apple silicon](tests/video/fixtures/detection/yolox-s/ducks/macos-arm64.jsonl). Require the same classes and counts, no gaps, at most one pixel of movement per box edge and 0.005 confidence difference.
+1. **Verify inputs.** The [shared runner](tools/ml/model_regression.py) checks the clip and model SHA-256 values. [ModelAudit](https://github.com/promptfoo/modelaudit) must complete the ONNX scan without findings before inference starts.
+2. **Check repeatability.** Run fresh inference offline in Docker. Check the manifest, frame coverage, dimensions and ordered boxes against the reviewed platform reference. A missing reference, a gap or a difference beyond the case tolerances fails the check.
 
-The [YOLOX-S Ducks check](tools/ml/yolox_s_ducks.py) owns the clip, weights, class filter and tolerances. Another detector can reuse the [ONNX scan](tools/ml/onnx_security.py) and [prediction comparison](tools/ml/detection_regression.py) with its own inputs and references.
+The [YOLOX-S Ducks case](tests/video/fixtures/regression/yolox_s_ducks.json) expects 24 bird detections across 12 frames of [ducks.mp4](tests/video/fixtures/detection/ducks.mp4). Each box edge may move by at most one pixel and confidence may differ by up to 0.005.
 
 The two platforms gave different scores and coordinates on the same MP4 with the default YOLOX-S CPU settings and `--classes bird`. Each baseline starts at frame zero. The GIF uses the original recording's log, which differs in box count at source frames 720 and 768. Review any baseline change explicitly. These predictions do not measure accuracy against human labels.
 
@@ -141,8 +141,21 @@ python -m pip wheel . --no-deps --wheel-dir build/dist
 python -m pip install --only-binary=:all: build/dist/*.whl
 python -m venv build/scanner
 build/scanner/bin/python -m pip install --only-binary=:all: --group scanner
-python -m tools.ml.yolox_s_ducks build/yolox_s.onnx build/scanner/bin/modelaudit
+python -m tools.ml.model_regression tests/video/fixtures/regression/yolox_s_ducks.json \
+  --model build/yolox_s.onnx --scanner build/scanner/bin/modelaudit
 ```
+
+Use `--fetch` in place of `--model build/yolox_s.onnx` to pull the configured Git LFS clip and download the public weights into a temporary directory. Review the URL and hashes first. Use `--image bop-video:local` to test the [Linux image](#run-the-video-pipeline-in-docker) instead of the local wheel.
+
+<details>
+<summary>Add a regression case</summary>
+
+1. Copy the example to a new `.json` file directly under `tests/video/fixtures/regression/`. The filename identifies the case in CI. Clip and baseline paths are relative to `tests/video/fixtures/`.
+2. Choose an installed detector adapter and compatible public ONNX weights. Pin the HTTPS URL and both SHA-256 values. Set the source and sequence IDs, class list, confidence cutoff, NMS threshold, expected frame count, source dimensions and comparison tolerances. The adapter must record the weights hash, classes, confidence and NMS in its manifest.
+3. Store the permitted clip with Git LFS. Review the expected predictions separately. Supply a [Linux x86-64 reference](tests/video/fixtures/detection/yolox-s/ducks/linux-x86_64.jsonl) for CI and a reference for each additional execution platform, such as [Apple silicon](tests/video/fixtures/detection/yolox-s/ducks/macos-arm64.jsonl). Name each file after its platform key plus `.jsonl`. Each line needs a zero-based `frame_index` and the ordered `detections` for that frame.
+4. Run the case locally before opening a PR. CI discovers the case automatically. The runner never writes references. Keep at least one detection in the sample so an empty detector cannot pass.
+
+</details>
 
 ### Run the video pipeline in Docker
 
