@@ -38,7 +38,11 @@ def overlap(a, b):
 
 
 def select(rows, geometry, classes, confidence, nms):
-    """Decode raw boxes, filter by class and score, then suppress same-class duplicates."""
+    """Decode raw boxes, filter by class and score, then suppress same-class duplicates.
+
+    Priority: P1 - Critical
+    Risk: Incorrect filtering can discard valid objects or count the same object twice.
+    """
     if rows.shape != (len(GRID), 5 + len(CLASSES)) or not np.isfinite(rows).all():
         raise ValueError("Unexpected YOLOX output")
     best = rows[:, 5:].argmax(axis=1)
@@ -67,7 +71,10 @@ class YoloX:
     """Run the raw YOLOX-S model on the CPU and report boxes in source pixels."""
 
     def __init__(self, model, classes=None, confidence=0.25, nms=0.45):
-        """Validate the filters and model shapes before recording the detector settings."""
+        """Validate the filters and model shapes before recording the detector settings.
+
+        Priority: P2 - Important
+        """
         if not 0 < confidence <= 1 or not 0 <= nms <= 1:
             raise ValueError("Invalid confidence or suppression threshold")
         if classes is not None and (not classes or set(classes) - set(CLASSES)):
@@ -94,7 +101,11 @@ class YoloX:
         }
 
     def predict(self, image):
-        """Convert one image to a BGR tensor and return filtered detections."""
+        """Convert one image to a BGR tensor and return filtered detections.
+
+        Priority: P1 - Critical
+        Risk: Incorrect channel order can change predictions without a runtime error.
+        """
         canvas, geometry = prepare(image, 640)
         bgr = np.asarray(canvas)[:, :, ::-1]
         tensor = np.ascontiguousarray(bgr.transpose(2, 0, 1)[None], dtype=np.float32)

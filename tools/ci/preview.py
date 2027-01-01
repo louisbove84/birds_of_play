@@ -18,7 +18,10 @@ NOTES = {720: "Both birds detected", 780: "Left bird missed", 840: "Extra box on
 
 
 def make_preview_card(image, record, step):
-    """Add a frame number, box count and review note to one preview image."""
+    """Add a frame number, box count and review note to one preview image.
+
+    Priority: P3 - Routine
+    """
     index = record["frame_index"]
     count = len(record["detections"])
     panel = Image.new("RGB", (480, 322), "#101c2b")
@@ -47,7 +50,10 @@ def make_preview_card(image, record, step):
 
 
 def generate_preview(directory):
-    """Build the review GIF, comparison image and log from saved predictions."""
+    """Build the review GIF, comparison image and log from saved predictions.
+
+    Priority: P3 - Routine
+    """
     directory.mkdir(parents=True, exist_ok=True)
     log = FIXTURE / "predictions.jsonl"
     records = [json.loads(line) for line in log.read_text().splitlines()]
@@ -81,7 +87,10 @@ def generate_preview(directory):
 
 
 def verify_preview(preview, expected=REFERENCE):
-    """Compare the images a reviewer sees, tolerating small codec differences."""
+    """Compare the images a reviewer sees, tolerating small codec differences.
+
+    Priority: P2 - Important
+    """
     import numpy as np
 
     with Image.open(preview) as actual, Image.open(expected) as reference:

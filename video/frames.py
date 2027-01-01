@@ -41,7 +41,11 @@ class Resize:
     side: int
 
     def source_box(self, box):
-        """Undo the actual integer resize. Edges are exclusive at right/bottom."""
+        """Undo the actual integer resize. Edges are exclusive at right/bottom.
+
+        Priority: P1 - Critical
+        Risk: Using the padded size shifts boxes in the original image.
+        """
         return tuple(
             max(0.0, min(limit, value * limit / scaled))
             for value, limit, scaled in zip(box, self.original * 2, self.resized * 2, strict=True)
@@ -49,7 +53,11 @@ class Resize:
 
 
 def resize_and_pad(image: Image.Image, side: int) -> tuple[Image.Image, Resize]:
-    """Fit an image into a square and return the transform back to source pixels."""
+    """Fit an image into a square and return the transform back to source pixels.
+
+    Priority: P1 - Critical
+    Risk: Incorrect geometry changes both the model input and the mapped boxes.
+    """
     if side <= 0:
         raise ValueError("Input size must be positive")
     longest = max(image.size)
@@ -60,7 +68,11 @@ def resize_and_pad(image: Image.Image, side: int) -> tuple[Image.Image, Resize]:
 
 
 def _decode_in_presentation_order(container, stream):
-    """Yield images and known decode failures in presentation order."""
+    """Yield images and known decode failures in presentation order.
+
+    Priority: P1 - Critical
+    Risk: A misplaced gap can associate later predictions with the wrong frame.
+    """
     # A packet error can arrive *before* earlier B-frames leave the decoder.
     # Queue only failures with known presentation times, never synthesize
     # missing frames from the nominal rate (which can vary within a clip).
@@ -93,7 +105,11 @@ def _decode_in_presentation_order(container, stream):
 
 
 def elapsed_ms(time: Fraction | None, start: Fraction | None) -> float | None:
-    """Return milliseconds from the start, or None if either timestamp is unknown."""
+    """Return milliseconds from the start, or None if either timestamp is unknown.
+
+    Priority: P1 - Critical
+    Risk: An invented timestamp changes the time between observations.
+    """
     if time is None or start is None:
         return None
     return round(float((time - start) * 1000), 6)
@@ -108,7 +124,11 @@ class Recording:
     sequence_id: str
 
     def frames(self):
-        """Read the first video stream, giving each image or gap a stable frame index."""
+        """Read the first video stream, giving each image or gap a stable frame index.
+
+        Priority: P1 - Critical
+        Risk: A shifted frame index breaks the link between predictions and pixels.
+        """
         with av.open(str(self.path), options={"protocol_whitelist": "file"}) as container:
             if not container.streams.video:
                 raise ValueError("Recording has no video stream")
@@ -130,7 +150,11 @@ class Recording:
                 yield Frame(ref, image, reason)
 
     def reopen(self, ref: Reference) -> Frame:
-        """Decode a saved frame again and reject changes to its reference metadata."""
+        """Decode a saved frame again and reject changes to its reference metadata.
+
+        Priority: P1 - Critical
+        Risk: Accepting a stale reference can return a different observation.
+        """
         if (ref.source_id, ref.sequence_id) != (self.source_id, self.sequence_id):
             raise ValueError("Different recording")
         for frame in self.frames():
@@ -142,7 +166,10 @@ class Recording:
 
 
 def main():
-    """Print one JSON record per frame, including the reason for any gap."""
+    """Print one JSON record per frame, including the reason for any gap.
+
+    Priority: P3 - Routine
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("clip", type=Path)
     parser.add_argument("--source", required=True)

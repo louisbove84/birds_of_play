@@ -14,7 +14,10 @@ from .frames import Recording
 
 
 def draw_detection_overlay(image, record):
-    """Draw the saved boxes and scores or explain why this frame has no prediction."""
+    """Draw the saved boxes and scores or explain why this frame has no prediction.
+
+    Priority: P3 - Routine
+    """
     canvas = image.copy() if image else Image.new("RGB", (record["width"], record["height"]))
     draw = ImageDraw.Draw(canvas)
     font_size = max(13, min(28, canvas.width // 40))
@@ -46,7 +49,11 @@ def draw_detection_overlay(image, record):
 
 
 def iter_annotated_frames(clip, directory):
-    """Match log entries to source frames and yield each reference with its overlay."""
+    """Match log entries to source frames and yield each reference with its overlay.
+
+    Priority: P1 - Critical
+    Risk: A mismatched log can draw plausible boxes on the wrong recording.
+    """
     manifest = json.loads((directory / "run.json").read_text())
     if file_sha256(clip) != manifest["source_sha256"]:
         raise ValueError("Source recording changed")
@@ -67,7 +74,10 @@ def iter_annotated_frames(clip, directory):
 
 
 def write_video(frames, output, rate):
-    """Encode a silent MP4 using the original presentation times."""
+    """Encode a silent MP4 using the original presentation times.
+
+    Priority: P2 - Important
+    """
     # Use media time rather than an assumed frame rate. Never silently speed
     # up a recording with unknown timestamps. PNG replay still works for it.
     clock = Fraction(1, 90000)
@@ -99,7 +109,10 @@ def write_video(frames, output, rate):
 
 
 def render(clip, directory, output, index=None):
-    """Replay saved predictions as a video or a single PNG without running a detector."""
+    """Replay saved predictions as a video or a single PNG without running a detector.
+
+    Priority: P2 - Important
+    """
     frames = iter_annotated_frames(clip, directory)
     with output.open("xb") as file:
         try:
@@ -124,7 +137,10 @@ def render(clip, directory, output, index=None):
 
 
 def main():
-    """Read a clip and run directory, then render the requested video or frame."""
+    """Read a clip and run directory, then render the requested video or frame.
+
+    Priority: P3 - Routine
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("clip", type=Path)
     parser.add_argument("directory", type=Path)

@@ -7,7 +7,11 @@ import subprocess
 
 
 def validate_onnx_scan(result, size):
-    """Reject findings, failed checks or incomplete coverage of the ONNX file."""
+    """Reject findings, failed checks or incomplete coverage of the ONNX file.
+
+    Priority: P1 - Critical
+    Risk: An incomplete scan could pass as a clean result.
+    """
     if not (
         result["success"] is True
         and result["has_errors"] is False
@@ -23,7 +27,11 @@ def validate_onnx_scan(result, size):
 
 
 def scan_onnx(model, scanner, output, expected_sha256):
-    """Verify the model hash before scanning and return the number of passed checks."""
+    """Verify the model hash before scanning and return the number of passed checks.
+
+    Priority: P1 - Critical
+    Risk: A checksum mismatch must stop the scanner from reading unverified weights.
+    """
     with model.open("rb") as file:
         if hashlib.file_digest(file, "sha256").hexdigest() != expected_sha256:
             raise ValueError("ONNX SHA-256 mismatch")

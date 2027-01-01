@@ -8,7 +8,11 @@ from video.yolox import CLASSES, GRID, select
 
 class YoloXTests(unittest.TestCase):
     def test_raw_grid_class_filter_and_suppression(self):
-        """Check source coordinates, combined scores and per-class suppression on a raw grid."""
+        """Check source coordinates, combined scores and per-class suppression on a raw grid.
+
+        Priority: P1 - Critical
+        Protects: video.yolox.select
+        """
         rows = np.zeros((8400, 85), dtype=np.float32)
         for i, name in enumerate(["car", "car", "bird", "bird"]):
             x, y, stride = GRID[i]

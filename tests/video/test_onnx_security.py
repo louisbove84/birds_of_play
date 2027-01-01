@@ -8,7 +8,11 @@ from tools.ml import onnx_security
 
 class OnnxSecurityTests(unittest.TestCase):
     def test_wrong_digest_stops_before_scanner(self):
-        """A model with the wrong hash must never reach the scanner."""
+        """A model with the wrong hash must never reach the scanner.
+
+        Priority: P1 - Critical
+        Protects: tools.ml.onnx_security.scan_onnx
+        """
         with (
             TemporaryDirectory() as directory,
             patch.object(onnx_security.subprocess, "run") as run,
@@ -21,7 +25,11 @@ class OnnxSecurityTests(unittest.TestCase):
             run.assert_not_called()
 
     def test_require_complete_clean_onnx_scan(self):
-        """Vary one scan result at a time to catch findings or partial coverage."""
+        """Vary one scan result at a time to catch findings or partial coverage.
+
+        Priority: P1 - Critical
+        Protects: tools.ml.onnx_security.validate_onnx_scan
+        """
         clean = dict(
             success=True,
             has_errors=False,

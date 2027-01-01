@@ -24,7 +24,10 @@ class FakeDetector:
     calls = 0
 
     def predict(self, image):
-        """Return two boxes on call one, fail on call three and otherwise return an empty list."""
+        """Return two boxes on call one, fail on call three and otherwise return an empty list.
+
+        Priority: P2 - Important
+        """
         self.calls += 1
         if self.calls == 1:
             return [
@@ -38,14 +41,20 @@ class FakeDetector:
 
 class SelectionTests(unittest.TestCase):
     def setUp(self):
-        """Reserve temporary paths for the fake weights and detector outputs."""
+        """Reserve temporary paths for the fake weights and detector outputs.
+
+        Priority: P3 - Routine
+        """
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
         self.model = self.root / "weights"
 
     def run_detection_cli(self, output, *options):
-        """Run the detection CLI on the numbered clip with fixed thresholds."""
+        """Run the detection CLI on the numbered clip with fixed thresholds.
+
+        Priority: P2 - Important
+        """
         with redirect_stdout(StringIO()):
             main(
                 [
@@ -67,7 +76,11 @@ class SelectionTests(unittest.TestCase):
             )
 
     def test_builtin_and_plugin_detectors_share_the_replay_format(self):
-        """All three adapter choices must receive the same settings and produce replayable logs."""
+        """All three adapter choices must receive the same settings and produce replayable logs.
+
+        Priority: P2 - Important
+        Protects: video.detect.main, video.detect.load_detector
+        """
         plugin = EntryPoint(
             name="alternate", value=f"{__name__}:alternate", group="birds_of_play.detectors"
         )
@@ -100,7 +113,11 @@ class SelectionTests(unittest.TestCase):
         self.assertEqual(results[0], results[2])
 
     def test_unknown_duplicate_and_broken_adapters_fail_before_writing(self):
-        """Invalid adapter selection must leave the output directory untouched."""
+        """Invalid adapter selection must leave the output directory untouched.
+
+        Priority: P2 - Important
+        Protects: video.detect.load_detector
+        """
         bad = EntryPoint(
             name="broken", value="missing_adapter:load", group="birds_of_play.detectors"
         )
@@ -125,7 +142,10 @@ class SelectionTests(unittest.TestCase):
 
 class DetectionTests(unittest.TestCase):
     def setUp(self):
-        """Run the fake detector once and load its saved frame records for inspection."""
+        """Run the fake detector once and load its saved frame records for inspection.
+
+        Priority: P2 - Important
+        """
         temp = TemporaryDirectory()
         self.addCleanup(temp.cleanup)
         self.root = Path(temp.name)
@@ -136,7 +156,11 @@ class DetectionTests(unittest.TestCase):
         self.records = [json.loads(line) for line in self.log.read_text().splitlines()]
 
     def test_empty_detections_are_distinct_from_inference_gaps(self):
-        """An empty list means the detector saw nothing. A failure must record a gap."""
+        """An empty list means the detector saw nothing. A failure must record a gap.
+
+        Priority: P1 - Critical
+        Protects: video.detect.detect_recording
+        """
         self.assertEqual(self.manifest["gaps"], 1)
         self.assertEqual(self.manifest["frames"], 10)
         self.assertEqual(self.detector.calls, 10)
@@ -148,7 +172,11 @@ class DetectionTests(unittest.TestCase):
         self.assertTrue(all(r["run_id"] == self.manifest["run_id"] for r in self.records))
 
     def test_failed_decode_skips_inference(self):
-        """A damaged frame keeps its place in the log without calling the detector."""
+        """A damaged frame keeps its place in the log without calling the detector.
+
+        Priority: P1 - Critical
+        Protects: video.detect.detect_recording
+        """
         data = bytearray(CLIP.path.read_bytes())
         spec = json.loads(CLIP.path.with_suffix(".json").read_text())["corruption"]
         offset = spec["offset_bytes"]
@@ -165,7 +193,11 @@ class DetectionTests(unittest.TestCase):
         )
 
     def test_replay_without_inference(self):
-        """Check PNG box positions and MP4 timing without any extra detector calls."""
+        """Check PNG box positions and MP4 timing without any extra detector calls.
+
+        Priority: P2 - Important
+        Protects: video.render.render, video.render.write_video
+        """
         png, mp4 = self.root / "frame.png", self.root / "overlay.mp4"
         render(CLIP.path, self.output, png, 0)
         render(CLIP.path, self.output, mp4)
@@ -183,7 +215,11 @@ class DetectionTests(unittest.TestCase):
                 self.assertLess(delta[50:75, 220:290].mean(), 18)
 
     def test_incomplete_or_mismatched_logs_rejected(self):
-        """Refuse missing, reordered or extra rows and a changed source clip."""
+        """Refuse missing, reordered or extra rows and a changed source clip.
+
+        Priority: P1 - Critical
+        Protects: video.render.iter_annotated_frames
+        """
         lines = self.log.read_text().splitlines(True)
         for invalid in (lines[:-1], lines[::-1], lines + lines[:1]):
             self.log.write_text("".join(invalid))
@@ -193,14 +229,22 @@ class DetectionTests(unittest.TestCase):
             list(iter_annotated_frames(self.log, self.output))
 
     def test_detection_and_replay_refuse_existing_output(self):
-        """Protect both an existing run directory and an existing render destination."""
+        """Protect both an existing run directory and an existing render destination.
+
+        Priority: P1 - Critical
+        Protects: video.detect.detect_recording, video.render.render
+        """
         with self.assertRaises(FileExistsError):
             detect_recording(CLIP, self.detector, self.output)
         with self.assertRaises(FileExistsError):
             render(CLIP.path, self.output, self.log)
 
     def test_invalid_predictions_become_gaps(self):
-        """Missing predictions and out-of-bounds boxes must leave later frames usable."""
+        """Missing predictions and out-of-bounds boxes must leave later frames usable.
+
+        Priority: P1 - Critical
+        Protects: video.detect.checked_predictions
+        """
         output = self.root / "invalid"
         outside = {"class": "dog", "confidence": 0.9, "box": [-1, 4, 10, 20]}
         with patch.object(self.detector, "predict", side_effect=[None, [outside]] + [[]] * 8):
