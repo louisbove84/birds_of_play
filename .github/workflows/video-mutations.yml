@@ -1,0 +1,30 @@
+name: Video mutation report
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  mutations:
+    name: Critical video mutations (informational)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Prepare the offline test image and synthetic clip
+        run: |
+          git lfs pull --include="tests/video/fixtures/frames/numbered.mp4"
+          docker build --platform linux/amd64 --target test -t bop-video:mutations .
+      - name: Report which faults the tests detect
+        shell: bash
+        run: |
+          docker run --rm --network none --read-only --tmpfs /tmp \
+            --user "$(id -u):$(id -g)" \
+            -v "$PWD/tests/video:/work/tests/video:ro" \
+            -v "$PWD/tools:/work/tools:ro" \
+            bop-video:mutations python -m tools.ci.mutation_report | tee -a "$GITHUB_STEP_SUMMARY"

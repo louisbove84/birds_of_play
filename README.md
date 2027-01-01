@@ -182,6 +182,20 @@ To repeat fresh inference locally, add `--image bop-video:local` to the [inspect
 - **Successful pushes to main** keep the exact wheel from the runtime image in Actions artifacts for 30 days. Install the extracted wheel with `python -m pip install path/to/file.whl`. A separate job checks the image ID and publishes `ghcr.io/louisbove84/birds-of-play-video:sha-<full-commit-sha>`. Find the full image name in the Actions summary.
 - **PRs and manual runs** do not publish packages. Delivery stops at the registry. Deployment and model promotion still require owner approval.
 
+### Check whether tests catch mistakes
+
+Open **Actions → Video mutation report → Summary** on a PR, or run `python -m tools.ci.mutation_report` from the repository root after the [video setup](#read-recorded-frames). This [separate workflow](.github/workflows/video-mutations.yml) is informational. No score is required to merge.
+
+The [runner](tools/ci/mutation_report.py) tries one deliberate mistake at a time in a temporary copy. It checks timing, source coordinates, detection gaps, YOLOX scores and class comparisons using synthetic inputs. Each case runs its selected test module before and after the change.
+
+| Result | What to review |
+| --- | --- |
+| Caught | An assertion failed after the change. Check that the named test failed for the intended reason. |
+| Survived | The selected tests still passed. Look for a missing boundary case or an equivalent change. |
+| Inconclusive | Check the baseline, stale or ambiguous source target, missing tests, errors or timeout. |
+
+The report covers only the listed faults. A green workflow means the report ran. Read the summary for survivors. For a new critical decision, add a focused example to `FAULTS` with a unique source fragment and the test module expected to catch the mistake.
+
 ## Contributing
 
 Follow the [scope check](AGENTS.md#check-scope-on-every-task) for every change. Use [PLAN.md](PLAN.md) for sequence, [ARCHITECTURE.md](ARCHITECTURE.md) for responsibilities and [DATA.md](DATA.md) for evidence. Agree on any changes to those decisions before implementation.
