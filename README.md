@@ -14,6 +14,17 @@ Birds of Play is a local-first computer vision project. The goal is to follow mu
 - [Data guide](DATA.md#detection-records) — how to trace a prediction back to its original frame.
 - [Indoor camera trial](PLAN.md#indoor-mvp) — a separate experiment for capture and storage.
 
+## Where to find the video code
+
+Follow a recording through [frames.py](video/frames.py), [detect.py](video/detect.py) and [render.py](video/render.py). The detector writes predictions once. The renderer reads them back to draw the boxes.
+
+| Folder | What to look for |
+| --- | --- |
+| [video/](video/) | Application code, including the [YOLOX adapter](video/yolox.py) |
+| [tests/video/](tests/video/) | Automated tests and the [clips and saved predictions](tests/video/fixtures/) they use |
+| [tools/ml/](tools/ml/) | Model security scans and comparisons of fresh predictions against saved results |
+| [tools/ci/](tools/ci/) | Test coverage reports and the PR preview built from saved predictions |
+
 ## Read recorded frames
 
 Use Python 3.13 and Git LFS. [pyproject.toml](pyproject.toml) defines the Python package, dependencies and tool settings. Use `python -m pip install .` for the application alone. For development, the editable install below includes Ruff and coverage.py and picks up source edits without reinstalling.
@@ -37,10 +48,10 @@ Use the clean video environment above and pip 25.1 or newer. The quality group a
 
 ```sh
 python -m pip install --only-binary=:all: --group quality
-ruff check video tests/video
-ruff format --check video tests/video
-mypy video tests/video
-python -m tests.video.run_with_coverage
+ruff check video tests/video tools
+ruff format --check video tests/video tools
+mypy video tests/video tools
+python -m tools.ci.run_with_coverage
 python -m pip list --format freeze --exclude pip --exclude birds-of-play-video > build/deps.txt
 pip-audit --strict --no-deps --disable-pip -r build/deps.txt
 ```
@@ -103,7 +114,7 @@ With that example package installed, `--detector example` calls `load(model_path
 
 Look for the [preview GIF](docs/assets/detection/replay.gif) in the GitHub Actions comment on a project PR. The left bird loses its box at frame 780. At 840, a patch of ground gets a box. These are known errors in [saved predictions](https://github.com/louisbove84/birds_of_play/issues/29#issuecomment-8135912997). The check verifies replay and rendering. Evaluating a detector requires a separate run with independently reviewed labels.
 
-After setup, run `python -m tests.video.preview` to rebuild the loop and compare it with the reference. Inspect `build/video-review/` for the GIF, the full-frame comparison and the prediction log. Only these three files go into the 30-day Actions artifact.
+After setup, run `python -m tools.ci.preview` to rebuild the loop and compare it with the reference. Inspect `build/video-review/` for the GIF, the full-frame comparison and the prediction log. Only these three files go into the 30-day Actions artifact.
 
 The [fixture](tests/video/fixtures/detection/) pairs every twelfth source frame from 720 through 852 of the public Ducks clip with its original YOLOX-S log entry. The 640 × 480 excerpt plays at 3 fps. The cropped GIF pauses on three examples. Frame numbers and timestamps in the log refer to the original recording.
 
@@ -115,7 +126,7 @@ The [fixture](tests/video/fixtures/detection/) pairs every twelfth source frame 
 
 After the code, dependency and video checks pass, CI builds the runtime and runs every [regression case](tests/video/fixtures/regression/) against the installed wheel. Open the Actions summary for results by case.
 
-1. **Verify inputs.** The [shared runner](tests/video/model_regression.py) checks the clip and model SHA-256 values. [ModelAudit](https://github.com/promptfoo/modelaudit) must complete the ONNX scan without findings before inference starts.
+1. **Verify inputs.** The [shared runner](tools/ml/model_regression.py) checks the clip and model SHA-256 values. [ModelAudit](https://github.com/promptfoo/modelaudit) must complete the ONNX scan without findings before inference starts.
 2. **Check repeatability.** Run fresh inference offline in Docker. Check the manifest, frame coverage, dimensions and ordered boxes against the reviewed platform reference. A missing reference, a gap or a difference beyond the case tolerances fails the check.
 
 The [YOLOX-S Ducks case](tests/video/fixtures/regression/yolox_s_ducks.json) expects 24 bird detections across 12 frames of [ducks.mp4](tests/video/fixtures/detection/ducks.mp4). Each box edge may move by at most one pixel and confidence may differ by up to 0.005.
@@ -130,7 +141,7 @@ python -m pip wheel . --no-deps --wheel-dir build/dist
 python -m pip install --only-binary=:all: build/dist/*.whl
 python -m venv build/scanner
 build/scanner/bin/python -m pip install --only-binary=:all: --group scanner
-python -m tests.video.model_regression tests/video/fixtures/regression/yolox_s_ducks.json \
+python -m tools.ml.model_regression tests/video/fixtures/regression/yolox_s_ducks.json \
   --model build/yolox_s.onnx --scanner build/scanner/bin/modelaudit
 ```
 

@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from tests.video import model_regression as regression
+from tools.ml import model_regression as regression
 
 
 class RegressionCases(unittest.TestCase):

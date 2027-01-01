@@ -9,7 +9,7 @@ from PIL import GifImagePlugin, Image, ImageDraw, ImageFont, ImageSequence
 from video.frames import Recording
 from video.render import overlay
 
-FIXTURE = Path(__file__).parent / "fixtures" / "detection"
+FIXTURE = Path(__file__).resolve().parents[2] / "tests/video/fixtures/detection"
 REFERENCE = Path("docs/assets/detection/replay.gif")
 OUTPUT = Path("build/video-review")
 # The excerpt preserves original frame IDs in the log, not in the retimed MP4.

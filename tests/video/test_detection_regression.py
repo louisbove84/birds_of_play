@@ -1,6 +1,6 @@
 import unittest
 
-from tests.video.detection_regression import compare_detections
+from tools.ml.detection_regression import compare_detections
 
 
 def detection(label):

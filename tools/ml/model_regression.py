@@ -14,8 +14,8 @@ import sys
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit
 
-from tests.video.detection_regression import compare_detections
-from tests.video.onnx_security import scan_onnx
+from tools.ml.detection_regression import compare_detections
+from tools.ml.onnx_security import scan_onnx
 
 ROOT = Path(__file__).resolve().parents[2]
 FIXTURES = ROOT / "tests/video/fixtures"
