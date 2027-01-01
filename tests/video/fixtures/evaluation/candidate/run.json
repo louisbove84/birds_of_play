@@ -1,0 +1,18 @@
+{
+  "run_id": "example-candidate",
+  "source_id": "synthetic",
+  "sequence_id": "boxes",
+  "source_sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+  "detector": {
+    "name": "synthetic-candidate",
+    "adapter": "simulated",
+    "classes": [
+      "car",
+      "dog",
+      "person"
+    ],
+    "confidence": 0.25
+  },
+  "frames": 6,
+  "gaps": 0
+}

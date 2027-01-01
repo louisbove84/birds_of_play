@@ -159,6 +159,20 @@ Review the full frame. Box every visible target, including subjects outside the 
 
 Keep original suggestions when a reviewer adds, removes or redraws boxes. Give new crops their own IDs and recheck links affected by a correction.
 
+#### Evaluation labels
+
+For [saved-run evaluation](README.md#evaluate-saved-detections), write one JSON object per sampled frame in a separate `labels.jsonl` file. Review the original full frame independently of detector outputs. Use the recording's SHA-256, zero-based frame index, original dimensions and [source-pixel box convention](#detection-records).
+
+This [synthetic example](tests/video/fixtures/evaluation/labels.jsonl) uses an all-zero hash as a placeholder for an invented recording.
+
+```json
+{"source_sha256":"0000000000000000000000000000000000000000000000000000000000000000","frame_index":0,"width":100,"height":100,"status":"reviewed","reviewed_classes":["car","dog","person"],"boxes":[{"class":"car","box":[0,0,20,20]},{"class":"dog","box":[50,50,70,70]}]}
+```
+
+- **Reviewed** — List every class checked in `reviewed_classes`, including classes absent from the frame. Include every visible target in `boxes`. An empty array confirms the reviewer found no targets in those classes.
+- **Uncertain** — Set `status` to `"uncertain"` and `boxes` to `null`. Omit frames that were never reviewed. Neither counts as an empty frame.
+- **Gap** — Keep the label intact if a detector failed. Exclude that reviewed frame from every run in the comparison and report the affected run separately. Missing log records indicate an incomplete run.
+
 ### Identity evidence
 
 For [Re-ID](ARCHITECTURE.md#user-content-re-identification), distinguish a **known individual** with verified gallery references from a **possible match** in a new track.

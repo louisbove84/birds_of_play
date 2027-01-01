@@ -110,6 +110,44 @@ With that example package installed, `--detector example` calls `load(model_path
 
 </details>
 
+### Evaluate saved detections
+
+Use [evaluation.json](tests/video/fixtures/evaluation/evaluation.json) to compare one or more saved runs on a single recording. The evaluator reads existing logs and independent [frame labels](DATA.md#evaluation-labels). It needs neither the original footage nor model weights.
+
+```sh
+mkdir -p build
+python -m video.evaluate tests/video/fixtures/evaluation/evaluation.json build/results.json
+```
+
+This synthetic example scores frames 0–2. One run missed frame 3, frame 4 is uncertain and frame 5 was never reviewed. The baseline has one correct car detection, two false positives and one missed car. The candidate matches both cars. These invented boxes test the arithmetic only.
+
+For your own comparison, put a configuration like this under `build/`. Resolve paths relative to the config. Each run name points to a [detector output directory](#detect-and-replay) containing `run.json` and `frames.jsonl`. Use a new output filename for each report.
+
+```json
+{
+  "version": 1,
+  "name": "example-comparison",
+  "labels": "labels.jsonl",
+  "runs": {"baseline": "detector-a", "candidate": "detector-b"},
+  "classes": ["person", "dog", "car"],
+  "confidence_threshold": 0.5,
+  "iou_threshold": 0.5
+}
+```
+
+Choose classes and thresholds before looking at predictions. The numbers above are examples. Each detector must record its `classes` and `confidence` in the manifest. To score below a saved confidence cutoff, rerun detection at a lower cutoff. The original log cannot recover discarded boxes.
+
+<details>
+<summary>How to read results.json</summary>
+
+- **Coverage** — Check the scored frame indices, exclusions and each run’s gaps first. All runs use the same reviewed frames. Compare reports only when the sample and settings match.
+- **Matching** — Within each class, process detections at or above the confidence threshold in descending confidence order. Break ties by frame and prediction index. Match the highest-overlap unused label in that frame if intersection over union (IoU) meets the threshold. Equal overlaps use label order. Box coordinates are in original pixels.
+- **Counts** — Each match contributes one true positive. An unmatched prediction is a false positive. An unmatched label is a false negative. A wrong class can contribute one of each. Use the zero-based prediction and label indices and best available IoU to inspect errors against the originals.
+- **Metrics** — Precision is the fraction of predictions matched. Recall is the fraction of labels found. Undefined ratios are `null`. Average precision (AP) integrates interpolated precision across recall steps for the retained predictions. `map_at_iou` averages AP over classes with positive labels at this single IoU threshold. It is undefined without positive labels. This differs from COCO mAP averaged across multiple IoU thresholds.
+- **Traceability** — Keep the report with the original labels and logs. It includes the config, detector manifests and hashes of the labels and prediction logs. Keep local paths, footage and private review data out of public artifacts.
+
+</details>
+
 ### Review a video change
 
 Look for the [preview GIF](docs/assets/detection/replay.gif) in the GitHub Actions comment on a project PR. The left bird loses its box at frame 780. At 840, a patch of ground gets a box. These are known errors in [saved predictions](https://github.com/louisbove84/birds_of_play/issues/29#issuecomment-8135912997). The check verifies replay and rendering. Evaluating a detector requires a separate run with independently reviewed labels.
