@@ -9,10 +9,10 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 
-from tests.video.detection_regression import compare_detections
-from tests.video.onnx_security import scan_onnx
+from tools.ml.detection_regression import compare_detections
+from tools.ml.onnx_security import scan_onnx
 
-FIXTURE = Path(__file__).parent / "fixtures" / "detection"
+FIXTURE = Path(__file__).resolve().parents[2] / "tests/video/fixtures/detection"
 MODEL_SHA = "c5c2d13e59ae883e6af3b45daea64af4833a4951c92d116ec270d9ddbe998063"
 CLIP_SHA = "fa443bb77c3c81ad542c49a4bf8f09805d4e1f232be8e09270dfcfc5891a579d"
 FRAMES = 12

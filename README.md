@@ -14,6 +14,17 @@ Birds of Play is a local-first computer vision project. The goal is to follow mu
 - [Data guide](DATA.md#detection-records) — how to trace a prediction back to its original frame.
 - [Indoor camera trial](PLAN.md#indoor-mvp) — a separate experiment for capture and storage.
 
+## Where to find the video code
+
+Follow a recording through [frames.py](video/frames.py), [detect.py](video/detect.py) and [render.py](video/render.py). The detector writes predictions once. The renderer reads them back to draw the boxes.
+
+| Folder | What to look for |
+| --- | --- |
+| [video/](video/) | Application code, including the [YOLOX adapter](video/yolox.py) |
+| [tests/video/](tests/video/) | Automated tests and the [clips and saved predictions](tests/video/fixtures/) they use |
+| [tools/ml/](tools/ml/) | Model security scans and comparisons of fresh predictions against saved results |
+| [tools/ci/](tools/ci/) | Test coverage reports and the PR preview built from saved predictions |
+
 ## Read recorded frames
 
 Use Python 3.13 and Git LFS. [pyproject.toml](pyproject.toml) defines the Python package, dependencies and tool settings. Use `python -m pip install .` for the application alone. For development, the editable install below includes Ruff and coverage.py and picks up source edits without reinstalling.
@@ -37,10 +48,10 @@ Use the clean video environment above and pip 25.1 or newer. The quality group a
 
 ```sh
 python -m pip install --only-binary=:all: --group quality
-ruff check video tests/video
-ruff format --check video tests/video
-mypy video tests/video
-python -m tests.video.run_with_coverage
+ruff check video tests/video tools
+ruff format --check video tests/video tools
+mypy video tests/video tools
+python -m tools.ci.run_with_coverage
 python -m pip list --format freeze --exclude pip --exclude birds-of-play-video > build/deps.txt
 pip-audit --strict --no-deps --disable-pip -r build/deps.txt
 ```
@@ -141,7 +152,7 @@ Choose classes and thresholds before looking at predictions. The numbers above a
 
 Look for the [preview GIF](docs/assets/detection/replay.gif) in the GitHub Actions comment on a project PR. The left bird loses its box at frame 780. At 840, a patch of ground gets a box. These are known errors in [saved predictions](https://github.com/louisbove84/birds_of_play/issues/29#issuecomment-8135912997). The check verifies replay and rendering. Evaluating a detector requires a separate run with independently reviewed labels.
 
-After setup, run `python -m tests.video.preview` to rebuild the loop and compare it with the reference. Inspect `build/video-review/` for the GIF, the full-frame comparison and the prediction log. Only these three files go into the 30-day Actions artifact.
+After setup, run `python -m tools.ci.preview` to rebuild the loop and compare it with the reference. Inspect `build/video-review/` for the GIF, the full-frame comparison and the prediction log. Only these three files go into the 30-day Actions artifact.
 
 The [fixture](tests/video/fixtures/detection/) pairs every twelfth source frame from 720 through 852 of the public Ducks clip with its original YOLOX-S log entry. The 640 × 480 excerpt plays at 3 fps. The cropped GIF pauses on three examples. Frame numbers and timestamps in the log refer to the original recording.
 
@@ -156,7 +167,7 @@ After the code, dependency and video checks pass, a separate job builds the Pyth
 1. **Model security.** Verify the official YOLOX-S SHA-256 before parsing it. [ModelAudit](https://github.com/promptfoo/modelaudit) must complete its ONNX scan without findings before inference can start. Scanning covers this model file only.
 2. **Model behavior.** Run the installed wheel on all 12 frames of [ducks.mp4](tests/video/fixtures/detection/ducks.mp4). Compare the 24 bird predictions in score order with the baseline for [Linux x86-64](tests/video/fixtures/detection/yolox-s/ducks/linux-x86_64.jsonl) or [Apple silicon](tests/video/fixtures/detection/yolox-s/ducks/macos-arm64.jsonl). Require the same classes and counts, no gaps, at most one pixel of movement per box edge and 0.005 confidence difference.
 
-The [YOLOX-S Ducks check](tests/video/yolox_s_ducks.py) owns the clip, weights, class filter and tolerances. Another detector can reuse the [ONNX scan](tests/video/onnx_security.py) and [prediction comparison](tests/video/detection_regression.py) with its own inputs and references.
+The [YOLOX-S Ducks check](tools/ml/yolox_s_ducks.py) owns the clip, weights, class filter and tolerances. Another detector can reuse the [ONNX scan](tools/ml/onnx_security.py) and [prediction comparison](tools/ml/detection_regression.py) with its own inputs and references.
 
 The two platforms gave different scores and coordinates on the same MP4 with the default YOLOX-S CPU settings and `--classes bird`. Each baseline starts at frame zero. The GIF uses the original recording's log, which differs in box count at source frames 720 and 768. Review any baseline change explicitly. These predictions do not measure accuracy against human labels.
 
@@ -168,7 +179,7 @@ python -m pip wheel . --no-deps --wheel-dir build/dist
 python -m pip install --only-binary=:all: build/dist/*.whl
 python -m venv build/scanner
 build/scanner/bin/python -m pip install --only-binary=:all: --group scanner
-python -m tests.video.yolox_s_ducks build/yolox_s.onnx build/scanner/bin/modelaudit
+python -m tools.ml.yolox_s_ducks build/yolox_s.onnx build/scanner/bin/modelaudit
 ```
 
 ### Run the video pipeline in Docker
