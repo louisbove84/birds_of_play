@@ -105,6 +105,15 @@ Use the matching installed skill from [engineering-skills](https://github.com/lo
 - Leave `archive/` untouched during MVP development. Its removal is a separate task after the MVP works.
 - Require explicit scope for root Vercel files, archived code, the legacy UI, embedded firmware, species training, enclosure CAD, hosted services, subscriptions or a required home server.
 
+## Where Python code belongs
+
+Follow the [video directory guide](README.md#where-to-find-the-video-code).
+
+- Keep runtime code in `video/`. The installed application must work without `tests/` or `tools/`.
+- Put discoverable `test_*.py` files in `tests/video/`. Keep test-only helpers with the tests that use them and [fixtures](#video-review-media) under `tests/video/fixtures/`.
+- Put model inspection and regression commands in `tools/ml/`. Put coverage and PR preview commands in `tools/ci/`. Run them from the repository root with `python -m`.
+- When moving a tool, update imports, fixture paths, README commands and CI together. Include tools in Ruff and mypy checks and mount them read-only in the test container.
+
 ## Project checks
 
 - **Before pushing video changes**, follow [Check Python quality](README.md#check-python-quality). Run Ruff lint and format checks, mypy and the relevant tests. Review dependency findings. Run actionlint when editing workflows. Keep runtime, quality and scanner dependencies separate.

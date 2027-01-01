@@ -3,7 +3,7 @@ from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
 
-from tests.video import onnx_security
+from tools.ml import onnx_security
 
 
 class OnnxSecurityTests(unittest.TestCase):
