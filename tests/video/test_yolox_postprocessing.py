@@ -22,3 +22,8 @@ class YoloXTests(unittest.TestCase):
         np.testing.assert_allclose(result[0]["box"], [30, 30, 50, 50])
         self.assertEqual(select(rows, scale, ["bird"], 0.25, 0.45), result[1:])
         self.assertEqual(select(rows, scale, CLASSES, 0.5, 0.45), [])
+
+        # Both factors are exactly representable. A score at the cutoff must survive.
+        rows[2, 5 + CLASSES.index("bird")] = 0.5
+        at_cutoff = select(rows, scale, ["bird"], 0.25, 0.45)
+        self.assertEqual([box["confidence"] for box in at_cutoff], [0.25])
