@@ -1,4 +1,8 @@
-"""Write a local, replayable prediction log for one recording."""
+"""Run a detector and record predictions or gaps for each frame.
+
+Priority: P1 - Critical
+Risk: Treating a failed prediction as an empty result can hide missing evidence.
+"""
 
 import argparse
 from dataclasses import asdict
@@ -32,18 +36,12 @@ class Detector(Protocol):
     settings: dict
 
     def predict(self, image: Image.Image) -> list[dict]:
-        """Return class names, confidence scores and boxes in original image pixels.
-
-        Priority: P2 - Important
-        """
+        """Return class names, confidence scores and boxes in original image pixels."""
         ...
 
 
 def load_detector(args, plugins) -> Detector:
-    """Load only the chosen factory. The built-in name is reserved.
-
-    Priority: P2 - Important
-    """
+    """Load only the chosen factory. The built-in name is reserved."""
     if args.detector == "yolox":
         from .yolox import YoloX
 
@@ -64,11 +62,7 @@ def load_detector(args, plugins) -> Detector:
 
 
 def checked_predictions(detector, image):
-    """Validate and normalize predictions so the caller can log invalid output as a gap.
-
-    Priority: P1 - Critical
-    Risk: Malformed predictions can make a failed frame appear valid.
-    """
+    """Validate and normalize predictions so the caller can log invalid output as a gap."""
     boxes = detector.predict(image)
     if not isinstance(boxes, list):
         raise ValueError("Expected a list of detections")
@@ -97,10 +91,7 @@ def checked_predictions(detector, image):
 
 
 def file_sha256(path: Path) -> str:
-    """Compute the file hash used to verify the recording during replay.
-
-    Priority: P2 - Important
-    """
+    """Compute the file hash used to verify the recording during replay."""
     with path.open("rb") as source:
         return hashlib.file_digest(source, "sha256").hexdigest()
 
@@ -108,11 +99,7 @@ def file_sha256(path: Path) -> str:
 def detect_recording(
     recording: Recording, detector: Detector, output: Path, *, adapter=None
 ) -> RunManifest:
-    """Log detections or gaps for each frame and save a manifest if any frame succeeded.
-
-    Priority: P1 - Critical
-    Risk: Recording a failure as an empty frame creates false evidence of absence.
-    """
+    """Log detections or gaps for each frame and save a manifest if any frame succeeded."""
     manifest: RunManifest = {
         "run_id": uuid4().hex,
         "source_id": recording.source_id,
@@ -153,10 +140,7 @@ def detect_recording(
 
 
 def main(argv=None):
-    """Run the selected adapter on a clip and print the frame and gap counts.
-
-    Priority: P2 - Important
-    """
+    """Run the selected adapter on a clip and print the frame and gap counts."""
     plugins = entry_points(group="birds_of_play.detectors")
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("clip", type=Path)

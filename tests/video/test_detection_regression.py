@@ -1,21 +1,21 @@
+"""Compare synthetic predictions with a fixed two-frame baseline.
+
+Priority: P1 - Critical
+Risk: An overly permissive comparison can hide missing frames or prediction drift.
+"""
+
 import unittest
 
 from tools.ml.detection_regression import compare_detections
 
 
 def make_detection(label):
-    """Build a synthetic detection with a fixed box and score for the requested class.
-
-    Priority: P3 - Routine
-    """
+    """Build a synthetic detection with a fixed box and score for the requested class."""
     return {"class": label, "box": [8, 6, 24, 18], "confidence": 0.8}
 
 
 def make_frame(index, *detections):
-    """Build a successful frame record with zero or more detections.
-
-    Priority: P3 - Routine
-    """
+    """Build a successful frame record with zero or more detections."""
     return {
         "frame_index": index,
         "detections": list(detections),
@@ -27,10 +27,7 @@ def make_frame(index, *detections):
 
 class DetectionRegressionTests(unittest.TestCase):
     def compare_to_baseline(self, frames, expected_label="object"):
-        """Compare against one expected detection followed by an empty frame.
-
-        Priority: P2 - Important
-        """
+        """Compare against one expected detection followed by an empty frame."""
         baseline = [
             {"frame_index": 0, "detections": [make_detection(expected_label)]},
             {"frame_index": 1, "detections": []},
@@ -40,22 +37,14 @@ class DetectionRegressionTests(unittest.TestCase):
         )
 
     def test_matching_class_names_are_accepted(self):
-        """Matching labels must work even outside the built-in detector vocabulary.
-
-        Priority: P2 - Important
-        Protects: tools.ml.detection_regression.compare_detections
-        """
+        """Matching labels must work even outside the built-in detector vocabulary."""
         for label in ("car", "person", "bird", "custom_object"):
             with self.subTest(label=label):
                 frames = [make_frame(0, make_detection(label)), make_frame(1)]
                 self.assertEqual(self.compare_to_baseline(frames, expected_label=label), 1)
 
     def test_different_class_names_are_rejected(self):
-        """A class change must fail even when the box and score match exactly.
-
-        Priority: P1 - Critical
-        Protects: tools.ml.detection_regression.compare_detections
-        """
+        """A class change must fail even when the box and score match exactly."""
         for expected, actual in (
             ("car", "dog"),
             ("dog", "car"),
@@ -68,11 +57,7 @@ class DetectionRegressionTests(unittest.TestCase):
                     self.compare_to_baseline(frames, expected_label=expected)
 
     def test_regression_requires_complete_ordered_frames(self):
-        """Require both frames in order with the expected dimensions, status and box counts.
-
-        Priority: P1 - Critical
-        Protects: tools.ml.detection_regression.compare_detections
-        """
+        """Require both frames in order with the expected dimensions, status and box counts."""
         a, b = make_frame(0, make_detection("object")), make_frame(1)
         for frames in ([], [a], [a, b, b], [b, a], [a, a]):
             with self.subTest(frames=frames), self.assertRaises(ValueError):
@@ -83,17 +68,10 @@ class DetectionRegressionTests(unittest.TestCase):
                 self.compare_to_baseline([a | change, b])
 
     def test_allow_roundoff_but_reject_score_or_box_drift(self):
-        """Permit small differences while rejecting invalid or out-of-tolerance predictions.
-
-        Priority: P1 - Critical
-        Protects: tools.ml.detection_regression.compare_detections
-        """
+        """Permit small differences while rejecting invalid or out-of-tolerance predictions."""
 
         def compare_modified_detection(**change):
-            """Change one detection while keeping the baseline and second frame fixed.
-
-            Priority: P3 - Routine
-            """
+            """Change one detection while keeping the baseline and second frame fixed."""
             return self.compare_to_baseline(
                 [make_frame(0, make_detection("object") | change), make_frame(1)]
             )
