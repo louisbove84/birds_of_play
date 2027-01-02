@@ -1,3 +1,9 @@
+"""Check frame order, timestamps, decoding failures and coordinate transforms.
+
+Priority: P1 - Critical
+Risk: An incorrect reference or scale can silently shift later observations.
+"""
+
 from dataclasses import replace
 from fractions import Fraction
 import hashlib
@@ -5,7 +11,9 @@ import json
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import Mock, patch
 
+import av
 from PIL import Image
 
 from video.frames import Recording, elapsed_ms, prepare
@@ -37,6 +45,8 @@ class FrameTests(unittest.TestCase):
             replace(ref, source_id="other"),
             replace(ref, sequence_id="other"),
             replace(ref, timestamp_ms=601),
+            replace(ref, width=ref.width + 1),
+            replace(ref, height=ref.height + 1),
         ):
             with self.assertRaises(ValueError):
                 CLIP.reopen(invalid)
@@ -76,5 +86,28 @@ class FrameTests(unittest.TestCase):
     def test_portrait_rounding_and_clipping(self):
         _, scale = prepare(Image.new("RGB", (301, 500)), 640)
         self.assertEqual(scale.resized, (385, 640))
+        # Half of the actual 385-pixel width maps to half of the original 301.
+        self.assertEqual(scale.source_box((0, 0, 192.5, 320)), (0, 0, 150.5, 250))
         self.assertEqual(scale.source_box((-1, 0, 385, 640)), (0, 0, 301, 500))
         self.assertEqual(scale.source_box((0, 0, 640, 640)), (0, 0, 301, 500))
+
+    def test_recovered_frame_sets_time_zero_without_a_duplicate_gap(self):
+        """Recover a failed packet at 2 s, then read another image 250 ms later."""
+        clock = Fraction(1, 1000)
+        failed = Mock(pts=2000, time_base=clock)
+        failed.decode.side_effect = av.error.InvalidDataError(1, "damaged packet")
+        recovered = Mock(pts=2000, time_base=clock, is_corrupt=False)
+        later = Mock(pts=2250, time_base=clock, is_corrupt=False)
+        recovered.to_image.return_value = Image.new("RGB", (2, 2), "red")
+        later.to_image.return_value = Image.new("RGB", (2, 2), "blue")
+        packet = Mock()
+        packet.decode.return_value = [recovered, later]
+        with patch("video.frames.av.open") as open_clip:
+            container = open_clip.return_value.__enter__.return_value
+            container.streams.video = [Mock(start_time=None)]
+            container.demux.return_value = [failed, packet]
+            frames = list(CLIP.frames())
+
+        self.assertEqual([f.ref.timestamp_ms for f in frames], [0, 250])
+        self.assertEqual([f.reason for f in frames], [None, None])
+        self.assertEqual(frames[0].image.getpixel((0, 0)), (255, 0, 0))
