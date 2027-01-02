@@ -1,3 +1,9 @@
+"""Check detector selection, frame logs and replay against a numbered clip.
+
+Priority: P1 - Critical
+Risk: Missing observations can look like empty scenes or replay on the wrong frame.
+"""
+
 from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
 from importlib.metadata import EntryPoint, EntryPoints
@@ -10,6 +16,7 @@ from unittest.mock import patch
 
 import av
 import numpy as np
+import video.detect as detect
 from PIL import Image
 
 from video.detect import main, run
@@ -195,3 +202,43 @@ class DetectionTests(unittest.TestCase):
             self.assertEqual(run(CLIP, self.detector, output)["gaps"], 2)
         rows = [json.loads(line) for line in (output / "frames.jsonl").read_text().splitlines()]
         self.assertEqual([row["detections"] for row in rows[:3]], [None, None, []])
+
+    def test_all_failed_frames_keep_log_without_manifest(self):
+        """Preserve every failure for diagnosis without marking the run complete."""
+        output = self.root / "all-failed"
+        with patch.object(self.detector, "predict", side_effect=RuntimeError("forced failure")):
+            with self.assertRaisesRegex(RuntimeError, "No usable predictions"):
+                detect.run(CLIP, self.detector, output)
+
+        self.assertFalse((output / "run.json").exists())
+        lines = (output / "frames.jsonl").read_text().splitlines()
+        self.assertEqual(len(lines), 10)
+        for index, line in enumerate(lines):
+            row = json.loads(line)
+            self.assertEqual(row["frame_index"], index)
+            self.assertEqual((row["status"], row["detections"]), ("gap", None))
+            self.assertIn("inference failed", row["reason"])
+
+    def test_confidence_above_one_marks_only_that_frame_as_a_gap(self):
+        """Reject an invalid score even when the class and box are valid."""
+        output = self.root / "invalid-score"
+        prediction = {"class": "object", "box": [1, 2, 3, 4], "confidence": 1.01}
+        with patch.object(self.detector, "predict", side_effect=[[prediction]] + [[]] * 9):
+            manifest = detect.run(CLIP, self.detector, output)
+        self.assertEqual(manifest["gaps"], 1)
+        first = json.loads((output / "frames.jsonl").read_text().splitlines()[0])
+        self.assertEqual((first["status"], first["detections"]), ("gap", None))
+
+    def test_replay_rejects_a_row_from_another_run(self):
+        """Changing just the run ID invalidates an otherwise matching frame."""
+        self.records[0]["run_id"] = "other-run"
+        self.log.write_text("".join(json.dumps(row) + "\n" for row in self.records))
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            render(CLIP.path, self.output, self.root / "wrong-run.png", 0)
+
+    def test_replay_rejects_incorrect_manifest_count(self):
+        """A complete log must agree with the frame count in the manifest."""
+        self.manifest["frames"] += 1
+        (self.output / "run.json").write_text(json.dumps(self.manifest))
+        with self.assertRaisesRegex(ValueError, "Incomplete prediction log"):
+            render(CLIP.path, self.output, self.root / "wrong-count.mp4")
