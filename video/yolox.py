@@ -1,4 +1,8 @@
-"""CPU adapter for the official YOLOX-S 640 ONNX export (raw heads)."""
+"""Prepare images and decode raw YOLOX-S predictions on the CPU.
+
+Priority: P1 - Critical
+Risk: Channel order, scoring and suppression can change which objects appear.
+"""
 
 import hashlib
 
@@ -38,6 +42,7 @@ def overlap(a, b):
 
 
 def select(rows, geometry, classes, confidence, nms):
+    """Decode raw boxes, filter by class and score, then suppress same-class duplicates."""
     if rows.shape != (len(GRID), 5 + len(CLASSES)) or not np.isfinite(rows).all():
         raise ValueError("Unexpected YOLOX output")
     best = rows[:, 5:].argmax(axis=1)
@@ -63,7 +68,10 @@ def select(rows, geometry, classes, confidence, nms):
 
 
 class YoloX:
+    """Run the raw YOLOX-S model on the CPU and report boxes in source pixels."""
+
     def __init__(self, model, classes=None, confidence=0.25, nms=0.45):
+        """Validate the filters and model shapes before recording the detector settings."""
         if not 0 < confidence <= 1 or not 0 <= nms <= 1:
             raise ValueError("Invalid confidence or suppression threshold")
         if classes is not None and (not classes or set(classes) - set(CLASSES)):
@@ -90,6 +98,7 @@ class YoloX:
         }
 
     def predict(self, image):
+        """Convert one image to a BGR tensor and return filtered detections."""
         canvas, geometry = prepare(image, 640)
         bgr = np.asarray(canvas)[:, :, ::-1]
         tensor = np.ascontiguousarray(bgr.transpose(2, 0, 1)[None], dtype=np.float32)

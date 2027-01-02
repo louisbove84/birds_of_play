@@ -1,3 +1,9 @@
+"""Check how YOLOX turns a raw grid into filtered boxes in source pixels.
+
+Priority: P1 - Critical
+Risk: Wrong scores or suppression can drop objects or count them twice.
+"""
+
 import unittest
 
 import numpy as np
@@ -8,6 +14,7 @@ from video.yolox import CLASSES, GRID, select
 
 class YoloXTests(unittest.TestCase):
     def test_raw_grid_class_filter_and_suppression(self):
+        """Check source coordinates, combined scores and per-class suppression on a raw grid."""
         rows = np.zeros((8400, 85), dtype=np.float32)
         for i, name in enumerate(["car", "car", "bird", "bird"]):
             x, y, stride = GRID[i]

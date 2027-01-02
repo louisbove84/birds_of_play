@@ -1,4 +1,8 @@
-"""Run the offline suite once and report branch coverage locally and in Actions."""
+"""Run offline tests and report branch coverage locally and in CI.
+
+Priority: P2 - Important
+Risk: A failed or empty suite must never look like a successful test run.
+"""
 
 import json
 import os
@@ -9,6 +13,7 @@ import coverage
 
 
 def main():
+    """Report branch coverage and fail if the suite fails or runs no unskipped tests."""
     measured = coverage.Coverage()
     with measured.collect():
         suite = unittest.defaultTestLoader.discover("tests/video")

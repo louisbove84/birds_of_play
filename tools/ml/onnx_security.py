@@ -1,4 +1,8 @@
-"""Verify a pinned ONNX file and require a complete ModelAudit scan."""
+"""Verify the pinned model and check the ONNX scanner report.
+
+Priority: P1 - Critical
+Risk: An incomplete scan could let unverified weights reach inference.
+"""
 
 import hashlib
 import json
@@ -6,7 +10,8 @@ import os
 import subprocess
 
 
-def check_scan(result, size):
+def validate_onnx_scan(result, size):
+    """Reject findings, failed checks or incomplete coverage of the ONNX file."""
     if not (
         result["success"] is True
         and result["has_errors"] is False
@@ -22,6 +27,7 @@ def check_scan(result, size):
 
 
 def scan_onnx(model, scanner, output, expected_sha256):
+    """Verify the model hash before scanning and return the number of passed checks."""
     with model.open("rb") as file:
         if hashlib.file_digest(file, "sha256").hexdigest() != expected_sha256:
             raise ValueError("ONNX SHA-256 mismatch")
@@ -41,5 +47,5 @@ def scan_onnx(model, scanner, output, expected_sha256):
         env={**os.environ, "PROMPTFOO_DISABLE_TELEMETRY": "1"},
     )
     result = json.loads(output.read_text())
-    check_scan(result, model.stat().st_size)
+    validate_onnx_scan(result, model.stat().st_size)
     return result["passed_checks"]
